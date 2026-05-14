@@ -12,7 +12,7 @@ import (
 var validProfileName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func cmdAdd(args []string) {
-	browser := parseFlag(args, "--browser")
+	browser, browserProvided := parseFlagExplicit(args, "--browser")
 
 	cfg, err := readConfig()
 	if err != nil {
@@ -31,16 +31,35 @@ func cmdAdd(args []string) {
 		os.Exit(1)
 	}
 
+	accountID := resolveAccountID()
+
+	existing, profileExists := cfg.Profiles[name]
+	if profileExists && existing.AccountID != "" {
+		if accountID == "" {
+			fail("could not verify the Cloudflare account after login (wrangler whoami returned no accounts). Your wrangler session may still have updated; profile files were not changed.")
+			os.Exit(1)
+		}
+		if accountID != existing.AccountID {
+			fail(fmt.Sprintf(
+				"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
+				name, existing.AccountID, accountID, styleAccent.Render("wr rm "+name),
+			))
+			os.Exit(1)
+		}
+	}
+
 	if err := saveCredentials(name); err != nil {
 		fail(err.Error())
 		os.Exit(1)
 	}
 
-	accountID := resolveAccountID()
-
-	meta := ProfileMeta{
-		AccountID: accountID,
-		Browser:   browser,
+	meta := ProfileMeta{}
+	if profileExists {
+		meta = existing
+	}
+	meta.AccountID = accountID
+	if browserProvided {
+		meta.Browser = browser
 	}
 	cfg.Profiles[name] = meta
 
@@ -53,12 +72,24 @@ func cmdAdd(args []string) {
 }
 
 func parseFlag(args []string, flag string) string {
+	v, _ := parseFlagExplicit(args, flag)
+	return v
+}
+
+// parseFlagExplicit reports whether flag appears in args. If it does, value is
+// the following token or "" when absent (e.g. --browser at end of argv).
+func parseFlagExplicit(args []string, flag string) (value string, provided bool) {
 	for i, arg := range args {
-		if arg == flag && i+1 < len(args) {
-			return args[i+1]
+		if arg != flag {
+			continue
 		}
+		provided = true
+		if i+1 < len(args) {
+			value = args[i+1]
+		}
+		return value, true
 	}
-	return ""
+	return "", false
 }
 
 func hasFlag(args []string, flag string) bool {

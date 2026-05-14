@@ -22,7 +22,7 @@ func cmdLs() {
 	var sb strings.Builder
 	sb.WriteString("\n")
 
-	for _, name := range sortedNames(cfg) {
+	for _, name := range sortedProfileNames(cfg) {
 		meta := cfg.Profiles[name]
 		if name == active {
 			sb.WriteString("  " + styleAccent.Render("●") + "  " + styleBold.Render(name))

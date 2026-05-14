@@ -7,6 +7,7 @@ import (
 
 func cmdUse(args []string) {
 	browser := parseFlag(args, "--browser")
+	query := firstPositional(args)
 
 	cfg, err := readConfig()
 	if err != nil {
@@ -19,13 +20,7 @@ func cmdUse(args []string) {
 		return
 	}
 
-	var chosen string
-	var quit bool
-	if hasFlag(args, "--huh") {
-		chosen, quit = runHuhPicker(cfg)
-	} else {
-		chosen, quit = runPicker(cfg)
-	}
+	chosen, quit := runPicker(cfg, query)
 	if quit || chosen == "" {
 		return
 	}
@@ -40,4 +35,25 @@ func cmdUse(args []string) {
 		os.Exit(1)
 	}
 	success("Switched to " + styleBold.Render(chosen))
+}
+
+// firstPositional returns the first non-flag arg (skipping flags + their values).
+func firstPositional(args []string) string {
+	skipNext := false
+	for _, a := range args {
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		if len(a) > 0 && a[0] == '-' {
+			// known value-taking flags so we skip the value too
+			switch a {
+			case "--browser":
+				skipNext = true
+			}
+			continue
+		}
+		return a
+	}
+	return ""
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 )
 
 type ProfileMeta struct {
@@ -42,4 +43,13 @@ func writeConfig(cfg Config) error {
 		return err
 	}
 	return os.WriteFile(configFile(), data, 0600)
+}
+
+func sortedProfileNames(cfg Config) []string {
+	names := make([]string, 0, len(cfg.Profiles))
+	for n := range cfg.Profiles {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
 }

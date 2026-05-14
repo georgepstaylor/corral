@@ -9,9 +9,9 @@ func cmdHelp() {
 	header := styleAccent.Render("wr") + "  " + styleMuted.Render("wrangler account switcher")
 
 	commands := [][]string{
-		{"wr", "interactive profile picker (alt-screen list)"},
+		{"wr", "interactive profile picker (type to fuzzy-filter)"},
 		{"wr use", "same as wr"},
-		{"wr use --huh", "picker via forms — no alternate screen"},
+		{"wr use <query>", "fuzzy match; auto-switch on a unique hit"},
 		{"wr add", "add a new profile via wrangler login"},
 		{"wr ls", "list all profiles"},
 		{"wr rm <name>", "remove a profile"},
