@@ -1,0 +1,5 @@
+# Build output
+wr
+
+# Go
+vendor/
