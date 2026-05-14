@@ -13,6 +13,11 @@ func cmdRm(name string) {
 		os.Exit(1)
 	}
 
+	if err := ValidateProfileName(name); err != nil {
+		fail("invalid profile name: " + err.Error())
+		os.Exit(1)
+	}
+
 	cfg, err := readConfig()
 	if err != nil {
 		fail(err.Error())

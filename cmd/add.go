@@ -3,13 +3,10 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/huh"
 )
-
-var validProfileName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func cmdAdd(args []string) {
 	browser, browserProvided := parseFlagExplicit(args, "--browser")
@@ -107,14 +104,7 @@ func promptProfileName(cfg Config) (string, bool) {
 		Title("Profile name").
 		Value(&name).
 		Validate(func(s string) error {
-			s = strings.TrimSpace(s)
-			if s == "" {
-				return fmt.Errorf("name cannot be empty")
-			}
-			if !validProfileName.MatchString(s) {
-				return fmt.Errorf("name must contain only letters, numbers, dots, hyphens, and underscores")
-			}
-			return nil
+			return ValidateProfileName(s)
 		})
 
 	if err := huh.NewForm(huh.NewGroup(nameInput)).Run(); err != nil {
