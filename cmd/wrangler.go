@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 )
 
 func wranglerCmd() (string, []string) {
@@ -23,7 +24,7 @@ func runWranglerLogin(browser string) error {
 	cmd := exec.Command(bin, append(args, "login")...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
-	if browser != "" {
+	if browser != "" && runtime.GOOS == "darwin" {
 		// On macOS, wrangler opens URLs via the npm `open` package which calls the
 		// system `open` binary — it ignores BROWSER entirely. We inject a fake `open`
 		// script early in PATH that forwards to `open -a <browser>`, intercepting the
