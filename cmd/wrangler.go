@@ -9,14 +9,55 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
+const wranglerBinEnv = "WR_WRANGLER_BIN"
+
+// wranglerCmd returns argv[0] and prefix args wr uses before forwarding wrangler subcommands.
 func wranglerCmd() (string, []string) {
-	local := filepath.Join("node_modules", ".bin", "wrangler")
-	if _, err := os.Stat(local); err == nil {
+	// WR_WRANGLER_BIN is set by the user to override the default wrangler binary.
+	if p := strings.TrimSpace(os.Getenv(wranglerBinEnv)); p != "" {
+		return p, nil
+	}
+	// If the user is in a wrangler project, use the local wrangler binary.
+	if local := findLocalWranglerBin(); local != "" {
 		return local, nil
 	}
+	// Check for wrangler in the PATH.
+	if p, err := exec.LookPath("wrangler"); err == nil {
+		return p, nil
+	}
+	// Final fallback: npx wrangler, then bunx wrangler.
+	if _, err := exec.LookPath("npx"); err == nil {
+		return "npx", []string{"wrangler"}
+	}
 	return "bunx", []string{"wrangler"}
+}
+
+func findLocalWranglerBin() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	names := []string{"wrangler"}
+	if runtime.GOOS == "windows" {
+		names = []string{"wrangler.cmd", "wrangler"}
+	}
+	for {
+		base := filepath.Join(dir, "node_modules", ".bin")
+		for _, name := range names {
+			p := filepath.Join(base, name)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				return p
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 func runWranglerLogin(browser string) error {
