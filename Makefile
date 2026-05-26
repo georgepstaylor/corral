@@ -1,5 +1,5 @@
-BIN     := ./wr
-INSTALL := $(HOME)/.local/bin/wr
+BIN     := ./corral
+INSTALL := $(HOME)/.local/bin/corral
 
 .PHONY: build install run clean
 

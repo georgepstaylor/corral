@@ -1,4 +1,4 @@
-package cmd
+package config
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/georgetaylor/corral/internal/paths"
 )
 
 var validProfileName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -37,8 +39,8 @@ type Config struct {
 	Profiles map[string]ProfileMeta `json:"profiles"`
 }
 
-func readConfig() (Config, error) {
-	data, err := os.ReadFile(configFile())
+func Read() (Config, error) {
+	data, err := os.ReadFile(paths.ConfigFile())
 	if os.IsNotExist(err) {
 		return Config{Profiles: map[string]ProfileMeta{}}, nil
 	}
@@ -47,7 +49,7 @@ func readConfig() (Config, error) {
 	}
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Config{}, fmt.Errorf("corrupt config at %s — try deleting it and running `wr add`", configFile())
+		return Config{}, fmt.Errorf("corrupt config at %s — try deleting it and running `corral add`", paths.ConfigFile())
 	}
 	if cfg.Profiles == nil {
 		cfg.Profiles = map[string]ProfileMeta{}
@@ -68,23 +70,23 @@ func sanitizeProfiles(cfg Config) Config {
 	}
 	if len(bad) > 0 {
 		slices.Sort(bad)
-		fmt.Fprintf(os.Stderr, "wr: ignoring invalid profile names in config: %s\n", strings.Join(bad, ", "))
+		fmt.Fprintf(os.Stderr, "corral: ignoring invalid profile names in config: %s\n", strings.Join(bad, ", "))
 	}
 	return cfg
 }
 
-func writeConfig(cfg Config) error {
-	if err := os.MkdirAll(configDir(), 0700); err != nil {
+func Write(cfg Config) error {
+	if err := os.MkdirAll(paths.ConfigDir(), 0700); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configFile(), data, 0600)
+	return os.WriteFile(paths.ConfigFile(), data, 0600)
 }
 
-func sortedProfileNames(cfg Config) []string {
+func SortedNames(cfg Config) []string {
 	names := make([]string, 0, len(cfg.Profiles))
 	for n := range cfg.Profiles {
 		names = append(names, n)

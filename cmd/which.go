@@ -4,33 +4,38 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/paths"
+	"github.com/georgetaylor/corral/internal/ui"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
 func cmdWhich() {
-	cfg, err := readConfig()
+	cfg, err := config.Read()
 	if err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
-	active := activeProfile(cfg)
+	active := wrangler.ActiveProfile(cfg)
 	if active == "" {
-		fmt.Println(styleMuted.Render("No matching profile — wrangler may be using manually set credentials."))
+		fmt.Println(ui.StyleMuted.Render("No matching profile — wrangler may be using manually set credentials."))
 		return
 	}
 
 	meta := cfg.Profiles[active]
-	lines := []string{styleBold.Render(active)}
+	lines := []string{ui.StyleBold.Render(active)}
 
 	if meta.AccountID != "" {
 		id := meta.AccountID
 		if len(id) > 12 {
 			id = id[:12] + "…"
 		}
-		lines = append(lines, styleMuted.Render("account  ")+id)
+		lines = append(lines, ui.StyleMuted.Render("account  ")+id)
 	}
 
-	lines = append(lines, styleMuted.Render("creds    ")+styleMuted.Render(profilePath(active)))
+	lines = append(lines, ui.StyleMuted.Render("creds    ")+ui.StyleMuted.Render(paths.Profile(active)))
 
-	fmt.Println("\n" + styleBox.Render(strings.Join(lines, "\n")) + "\n")
+	fmt.Println("\n" + ui.StyleBox.Render(strings.Join(lines, "\n")) + "\n")
 }

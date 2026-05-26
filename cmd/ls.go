@@ -4,30 +4,35 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/paths"
+	"github.com/georgetaylor/corral/internal/ui"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
 func cmdLs() {
-	cfg, err := readConfig()
+	cfg, err := config.Read()
 	if err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
 	if len(cfg.Profiles) == 0 {
-		fmt.Println(styleMuted.Render("No profiles yet — run") + " " + styleAccent.Render("wr add") + styleMuted.Render(" to create one."))
+		fmt.Println(ui.StyleMuted.Render("No profiles yet — run") + " " + ui.StyleAccent.Render("corral add") + ui.StyleMuted.Render(" to create one."))
 		return
 	}
 
-	active := activeProfile(cfg)
+	active := wrangler.ActiveProfile(cfg)
 	var sb strings.Builder
 	sb.WriteString("\n")
 
-	for _, name := range sortedProfileNames(cfg) {
+	for _, name := range config.SortedNames(cfg) {
 		meta := cfg.Profiles[name]
 		if name == active {
-			sb.WriteString("  " + styleAccent.Render("●") + "  " + styleBold.Render(name))
+			sb.WriteString("  " + ui.StyleAccent.Render("●") + "  " + ui.StyleBold.Render(name))
 		} else {
-			sb.WriteString("  " + styleMuted.Render("○") + "  " + name)
+			sb.WriteString("  " + ui.StyleMuted.Render("○") + "  " + name)
 		}
 		sb.WriteString("  " + strings.Join(lsTags(name, meta, active), "  "))
 		sb.WriteString("\n")
@@ -36,20 +41,20 @@ func cmdLs() {
 	fmt.Println(sb.String())
 }
 
-func lsTags(name string, meta ProfileMeta, active string) []string {
+func lsTags(name string, meta config.ProfileMeta, active string) []string {
 	tags := []string{}
 	if name == active {
-		tags = append(tags, styleMuted.Render("active"))
+		tags = append(tags, ui.StyleMuted.Render("active"))
 	}
 	if meta.AccountID != "" {
 		id := meta.AccountID
 		if len(id) > 8 {
 			id = id[:8] + "…"
 		}
-		tags = append(tags, styleMuted.Render("account: "+id))
+		tags = append(tags, ui.StyleMuted.Render("account: "+id))
 	}
-	if _, err := os.Stat(profilePath(name)); os.IsNotExist(err) {
-		tags = append(tags, styleMuted.Render("no credentials"))
+	if _, err := os.Stat(paths.Profile(name)); os.IsNotExist(err) {
+		tags = append(tags, ui.StyleMuted.Render("no credentials"))
 	}
 	return tags
 }

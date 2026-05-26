@@ -5,27 +5,30 @@ import (
 	"os"
 
 	"github.com/charmbracelet/huh"
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/paths"
+	"github.com/georgetaylor/corral/internal/ui"
 )
 
 func cmdRm(name string) {
 	if name == "" {
-		fail("usage: wr rm <name>")
+		ui.Fail("usage: corral rm <name>")
 		os.Exit(1)
 	}
 
-	if err := ValidateProfileName(name); err != nil {
-		fail("invalid profile name: " + err.Error())
+	if err := config.ValidateProfileName(name); err != nil {
+		ui.Fail("invalid profile name: " + err.Error())
 		os.Exit(1)
 	}
 
-	cfg, err := readConfig()
+	cfg, err := config.Read()
 	if err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
 	if _, exists := cfg.Profiles[name]; !exists {
-		fail(fmt.Sprintf("no profile named %q", name))
+		ui.Fail(fmt.Sprintf("no profile named %q", name))
 		os.Exit(1)
 	}
 
@@ -40,13 +43,13 @@ func cmdRm(name string) {
 		return
 	}
 
-	os.Remove(profilePath(name))
+	os.Remove(paths.Profile(name))
 	delete(cfg.Profiles, name)
 
-	if err := writeConfig(cfg); err != nil {
-		fail("could not save config: " + err.Error())
+	if err := config.Write(cfg); err != nil {
+		ui.Fail("could not save config: " + err.Error())
 		os.Exit(1)
 	}
 
-	success("Removed " + styleBold.Render(name))
+	ui.Success("Removed " + ui.StyleBold.Render(name))
 }

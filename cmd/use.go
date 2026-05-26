@@ -3,57 +3,48 @@ package cmd
 import (
 	"fmt"
 	"os"
+
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/ui"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdUse(args []string) {
-	browser := parseFlag(args, "--browser")
-	query := firstPositional(args)
-
-	cfg, err := readConfig()
+func cmdUse(browser, query string, reauth bool) {
+	cfg, err := config.Read()
 	if err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
 	if len(cfg.Profiles) == 0 {
-		fmt.Println(styleMuted.Render("No profiles yet — run") + " " + styleAccent.Render("wr add") + styleMuted.Render(" to create one."))
+		fmt.Println(ui.StyleMuted.Render("No profiles yet — run") + " " + ui.StyleAccent.Render("corral add") + ui.StyleMuted.Render(" to create one."))
 		return
 	}
 
-	chosen, quit := runPicker(cfg, query)
+	chosen, quit := ui.RunPicker(cfg, wrangler.ActiveProfile(cfg), query)
 	if quit || chosen == "" {
 		return
 	}
 
-	meta := cfg.Profiles[chosen]
+	original := cfg.Profiles[chosen]
+	meta := original
 	if browser != "" {
 		meta.Browser = browser
 	}
 
-	if err := switchProfile(chosen, meta); err != nil {
-		fail(err.Error())
+	updated, err := wrangler.SwitchProfile(chosen, meta, reauth)
+	if err != nil {
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
-	success("Switched to " + styleBold.Render(chosen))
-}
 
-// firstPositional returns the first non-flag arg (skipping flags + their values).
-func firstPositional(args []string) string {
-	skipNext := false
-	for _, a := range args {
-		if skipNext {
-			skipNext = false
-			continue
+	if updated != original {
+		cfg.Profiles[chosen] = updated
+		if err := config.Write(cfg); err != nil {
+			ui.Fail("could not save config: " + err.Error())
+			os.Exit(1)
 		}
-		if len(a) > 0 && a[0] == '-' {
-			// known value-taking flags so we skip the value too
-			switch a {
-			case "--browser":
-				skipNext = true
-			}
-			continue
-		}
-		return a
 	}
-	return ""
+
+	ui.Success("Switched to " + ui.StyleBold.Render(chosen))
 }

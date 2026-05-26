@@ -1,6 +1,6 @@
 package main
 
-import "github.com/georgetaylor/wr/cmd"
+import "github.com/georgetaylor/corral/cmd"
 
 func main() {
 	cmd.Run()

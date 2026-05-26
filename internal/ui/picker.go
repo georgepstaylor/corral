@@ -1,4 +1,4 @@
-package cmd
+package ui
 
 import (
 	"os"
@@ -7,23 +7,24 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/sahilm/fuzzy"
 )
 
-// runPicker shows a Bubble Tea profile picker with the search input pinned BELOW the list (zf/fzf-ish).
+// RunPicker shows a Bubble Tea profile picker with the search input pinned BELOW the list (zf/fzf-ish).
 // `query` pre-fills the search; if it narrows to a single profile, that profile is auto-returned.
-func runPicker(cfg Config, query string) (chosen string, quit bool) {
-	active := activeProfile(cfg)
-	names := sortedProfileNames(cfg)
+func RunPicker(cfg config.Config, active string, query string) (chosen string, quit bool) {
+	names := config.SortedNames(cfg)
 
-	// Pre-filter when invoked as `wr use <query>`. Single match short-circuits the UI.
+	// Pre-filter when invoked as `corral use <query>`. Single match short-circuits the UI.
 	if query != "" {
 		filtered := fuzzyFilterNames(names, query)
 		if len(filtered) == 1 {
 			return filtered[0], false
 		}
 		if len(filtered) == 0 {
-			fail("no profiles match " + query)
+			Fail("no profiles match " + query)
 			os.Exit(1)
 		}
 	}
@@ -46,7 +47,7 @@ func runPicker(cfg Config, query string) (chosen string, quit bool) {
 
 	final, err := tea.NewProgram(m).Run()
 	if err != nil {
-		fail("picker error: " + err.Error())
+		Fail("picker error: " + err.Error())
 		os.Exit(1)
 	}
 	pm := final.(pickerModel)
@@ -59,7 +60,7 @@ type pickerModel struct {
 	cursor   int
 	input    textinput.Model
 	active   string
-	profiles map[string]ProfileMeta
+	profiles map[string]config.ProfileMeta
 	chosen   string
 	quit     bool
 }
@@ -122,18 +123,18 @@ func max0(n int) int {
 
 func (m pickerModel) View() string {
 	title := lipgloss.NewStyle().
-		Foreground(colorWhite).Background(colorAccent).Padding(0, 1).Bold(true).
+		Foreground(ColorWhite).Background(ColorAccent).Padding(0, 1).Bold(true).
 		Render("Switch Cloudflare profile")
 
 	var rows []string
 	if len(m.visible) == 0 {
-		rows = append(rows, styleMuted.Render("  no matches"))
+		rows = append(rows, StyleMuted.Render("  no matches"))
 	}
 	for i, n := range m.visible {
 		rows = append(rows, renderPickerRow(n, m.active, m.profiles[n], i == m.cursor))
 	}
 
-	help := styleMuted.Render("  ↑/↓ select · enter pick · esc quit")
+	help := StyleMuted.Render("  ↑/↓ select · enter pick · esc quit")
 
 	return "\n" + title + "\n\n" +
 		strings.Join(rows, "\n") + "\n\n" +
@@ -141,28 +142,28 @@ func (m pickerModel) View() string {
 		help + "\n"
 }
 
-func renderPickerRow(name, active string, meta ProfileMeta, selected bool) string {
+func renderPickerRow(name, active string, meta config.ProfileMeta, selected bool) string {
 	indicator := "  "
 	if selected {
-		indicator = styleAccent2.Render("▸ ")
+		indicator = StyleAccent2.Render("▸ ")
 	}
 	left := name
 	if name == active {
-		left = styleBold.Render(name)
+		left = StyleBold.Render(name)
 	}
 	notes := profileNotes(name, active, meta)
 	right := ""
 	if len(notes) > 0 {
-		right = "  " + styleMuted.Render("("+strings.Join(notes, " · ")+")")
+		right = "  " + StyleMuted.Render("("+strings.Join(notes, " · ")+")")
 	}
 	row := indicator + left + right
 	if selected {
-		return lipgloss.NewStyle().Foreground(colorAccent).Render(row)
+		return lipgloss.NewStyle().Foreground(ColorAccent).Render(row)
 	}
 	return row
 }
 
-func profileNotes(name, active string, meta ProfileMeta) []string {
+func profileNotes(name, active string, meta config.ProfileMeta) []string {
 	var notes []string
 	if name == active {
 		notes = append(notes, "active")
@@ -174,7 +175,7 @@ func profileNotes(name, active string, meta ProfileMeta) []string {
 		}
 		notes = append(notes, "account: "+id)
 	}
-	if _, err := os.Stat(profilePath(name)); os.IsNotExist(err) {
+	if _, err := os.Stat(paths.Profile(name)); os.IsNotExist(err) {
 		notes = append(notes, "no credentials — will login")
 	}
 	return notes

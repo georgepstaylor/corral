@@ -6,14 +6,16 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/huh"
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/paths"
+	"github.com/georgetaylor/corral/internal/ui"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdAdd(args []string) {
-	browser, browserProvided := parseFlagExplicit(args, "--browser")
-
-	cfg, err := readConfig()
+func cmdAdd(browser string, browserProvided bool) {
+	cfg, err := config.Read()
 	if err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
@@ -22,35 +24,35 @@ func cmdAdd(args []string) {
 		return
 	}
 
-	fmt.Println(styleMuted.Render("Launching wrangler login…"))
-	if err := runWranglerLogin(browser); err != nil {
-		fail("wrangler login failed: " + err.Error())
+	fmt.Println(ui.StyleMuted.Render("Launching wrangler login…"))
+	if err := wrangler.RunLogin(browser); err != nil {
+		ui.Fail("wrangler login failed: " + err.Error())
 		os.Exit(1)
 	}
 
-	accountID := resolveAccountID()
+	accountID := wrangler.ResolveAccountID()
 
 	existing, profileExists := cfg.Profiles[name]
 	if profileExists && existing.AccountID != "" {
 		if accountID == "" {
-			fail("could not verify the Cloudflare account after login (wrangler whoami returned no accounts). Your wrangler session may still have updated; profile files were not changed.")
+			ui.Fail("could not verify the Cloudflare account after login (wrangler whoami returned no accounts). Your wrangler session may still have updated; profile files were not changed.")
 			os.Exit(1)
 		}
 		if accountID != existing.AccountID {
-			fail(fmt.Sprintf(
+			ui.Fail(fmt.Sprintf(
 				"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
-				name, existing.AccountID, accountID, styleAccent.Render("wr rm "+name),
+				name, existing.AccountID, accountID, ui.StyleAccent.Render("corral rm "+name),
 			))
 			os.Exit(1)
 		}
 	}
 
 	if err := saveCredentials(name); err != nil {
-		fail(err.Error())
+		ui.Fail(err.Error())
 		os.Exit(1)
 	}
 
-	meta := ProfileMeta{}
+	meta := config.ProfileMeta{}
 	if profileExists {
 		meta = existing
 	}
@@ -60,51 +62,21 @@ func cmdAdd(args []string) {
 	}
 	cfg.Profiles[name] = meta
 
-	if err := writeConfig(cfg); err != nil {
-		fail("could not save config: " + err.Error())
+	if err := config.Write(cfg); err != nil {
+		ui.Fail("could not save config: " + err.Error())
 		os.Exit(1)
 	}
 
-	success("Profile " + styleBold.Render(name) + " saved")
+	ui.Success("Profile " + ui.StyleBold.Render(name) + " saved")
 }
 
-func parseFlag(args []string, flag string) string {
-	v, _ := parseFlagExplicit(args, flag)
-	return v
-}
-
-// parseFlagExplicit reports whether flag appears in args. If it does, value is
-// the following token or "" when absent (e.g. --browser at end of argv).
-func parseFlagExplicit(args []string, flag string) (value string, provided bool) {
-	for i, arg := range args {
-		if arg != flag {
-			continue
-		}
-		provided = true
-		if i+1 < len(args) {
-			value = args[i+1]
-		}
-		return value, true
-	}
-	return "", false
-}
-
-func hasFlag(args []string, flag string) bool {
-	for _, arg := range args {
-		if arg == flag {
-			return true
-		}
-	}
-	return false
-}
-
-func promptProfileName(cfg Config) (string, bool) {
+func promptProfileName(cfg config.Config) (string, bool) {
 	var name string
 	nameInput := huh.NewInput().
 		Title("Profile name").
 		Value(&name).
 		Validate(func(s string) error {
-			return ValidateProfileName(s)
+			return config.ValidateProfileName(s)
 		})
 
 	if err := huh.NewForm(huh.NewGroup(nameInput)).Run(); err != nil {
@@ -125,35 +97,11 @@ func promptProfileName(cfg Config) (string, bool) {
 	return name, true
 }
 
-func resolveAccountID() string {
-	accounts := fetchAccounts()
-	switch len(accounts) {
-	case 0:
-		return ""
-	case 1:
-		success("Account: " + styleBold.Render(accounts[0].Name))
-		return accounts[0].ID
-	default:
-		options := make([]huh.Option[string], len(accounts))
-		for i, a := range accounts {
-			options[i] = huh.NewOption(a.Name, a.ID)
-		}
-		var chosen string
-		huh.NewForm(huh.NewGroup( //nolint
-			huh.NewSelect[string]().
-				Title("Select account").
-				Options(options...).
-				Value(&chosen),
-		)).Run()
-		return chosen
-	}
-}
-
 func saveCredentials(name string) error {
-	if err := os.MkdirAll(profilesDir(), 0700); err != nil {
+	if err := os.MkdirAll(paths.ProfilesDir(), 0700); err != nil {
 		return fmt.Errorf("could not create profiles dir: %w", err)
 	}
-	if err := copyFile(wranglerConfigPath(), profilePath(name)); err != nil {
+	if err := wrangler.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
 		return fmt.Errorf("could not save credentials: %w", err)
 	}
 	return nil

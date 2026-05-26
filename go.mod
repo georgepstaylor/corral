@@ -1,8 +1,9 @@
-module github.com/georgetaylor/wr
+module github.com/georgetaylor/corral
 
 go 1.26.3
 
 require (
+	github.com/alecthomas/kong v1.15.0
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/huh v1.0.0

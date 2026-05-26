@@ -4,17 +4,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
 func cmdPrompt() {
 	if !inWranglerProject() {
 		os.Exit(1)
 	}
-	cfg, err := readConfig()
+	cfg, err := config.Read()
 	if err != nil {
 		os.Exit(1)
 	}
-	active := activeProfile(cfg)
+	active := wrangler.ActiveProfile(cfg)
 	if active == "" {
 		os.Exit(1)
 	}
