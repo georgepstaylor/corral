@@ -23,7 +23,11 @@ func cmdLs() {
 		return
 	}
 
-	active := wrangler.ActiveProfile(cfg)
+	result := wrangler.ResolveActive(&cfg, true)
+	if result.Dirty {
+		_ = config.Write(cfg)
+	}
+	active := result.Name
 	var sb strings.Builder
 	sb.WriteString("\n")
 

@@ -17,11 +17,11 @@ func cmdPrompt() {
 	if err != nil {
 		os.Exit(1)
 	}
-	active := wrangler.ActiveProfile(cfg)
-	if active == "" {
+	result := wrangler.ResolveActive(&cfg, false)
+	if result.Name == "" {
 		os.Exit(1)
 	}
-	fmt.Print(active)
+	fmt.Print(result.Name)
 }
 
 func inWranglerProject() bool {

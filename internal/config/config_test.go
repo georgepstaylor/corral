@@ -63,3 +63,17 @@ func TestSanitizeProfiles(t *testing.T) {
 		t.Error("sanitizeProfiles kept slash key \"a/b\"")
 	}
 }
+
+func TestSanitizeActive(t *testing.T) {
+	cfg := Config{
+		Active:      "gone",
+		Fingerprint: "abc123",
+		Profiles: map[string]ProfileMeta{
+			"good": {AccountID: "acc"},
+		},
+	}
+	out := sanitizeActive(cfg)
+	if out.Active != "" || out.Fingerprint != "" {
+		t.Fatalf("sanitizeActive should clear session for missing profile, got active=%q fingerprint=%q", out.Active, out.Fingerprint)
+	}
+}

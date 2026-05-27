@@ -8,6 +8,7 @@ import (
 	"github.com/georgetaylor/corral/internal/config"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
+	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
 func cmdRm(name string) {
@@ -45,6 +46,9 @@ func cmdRm(name string) {
 
 	os.Remove(paths.Profile(name))
 	delete(cfg.Profiles, name)
+	if cfg.Active == name {
+		wrangler.ClearActiveSession(&cfg)
+	}
 
 	if err := config.Write(cfg); err != nil {
 		ui.Fail("could not save config: " + err.Error())

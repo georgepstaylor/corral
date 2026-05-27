@@ -18,12 +18,17 @@ func cmdWhich() {
 		os.Exit(1)
 	}
 
-	active := wrangler.ActiveProfile(cfg)
-	if active == "" {
+	result := wrangler.ResolveActive(&cfg, true)
+	if result.Dirty {
+		_ = config.Write(cfg)
+	}
+
+	if result.Drifted || result.Name == "" {
 		fmt.Println(ui.StyleMuted.Render("No matching profile — wrangler may be using manually set credentials."))
 		return
 	}
 
+	active := result.Name
 	meta := cfg.Profiles[active]
 	lines := []string{ui.StyleBold.Render(active)}
 

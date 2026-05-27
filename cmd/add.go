@@ -66,6 +66,10 @@ func cmdAdd(browser string, browserProvided bool) {
 	}
 	cfg.Profiles[name] = meta
 
+	if err := wrangler.SetActiveSession(&cfg, name); err != nil {
+		ui.Fail("could not record active profile: " + err.Error())
+		os.Exit(1)
+	}
 	if err := config.Write(cfg); err != nil {
 		ui.Fail("could not save config: " + err.Error())
 		os.Exit(1)

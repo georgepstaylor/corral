@@ -21,7 +21,12 @@ func cmdUse(browser, query string, reauth bool) {
 		return
 	}
 
-	chosen, quit := ui.RunPicker(cfg, wrangler.ActiveProfile(cfg), query)
+	result := wrangler.ResolveActive(&cfg, true)
+	if result.Dirty {
+		_ = config.Write(cfg)
+	}
+
+	chosen, quit := ui.RunPicker(cfg, result.Name, query)
 	if quit || chosen == "" {
 		return
 	}
@@ -40,10 +45,15 @@ func cmdUse(browser, query string, reauth bool) {
 
 	if updated != original {
 		cfg.Profiles[chosen] = updated
-		if err := config.Write(cfg); err != nil {
-			ui.Fail("could not save config: " + err.Error())
-			os.Exit(1)
-		}
+	}
+
+	if err := wrangler.SetActiveSession(&cfg, chosen); err != nil {
+		ui.Fail("could not record active profile: " + err.Error())
+		os.Exit(1)
+	}
+	if err := config.Write(cfg); err != nil {
+		ui.Fail("could not save config: " + err.Error())
+		os.Exit(1)
 	}
 
 	ui.Success("Switched to " + ui.StyleBold.Render(chosen))

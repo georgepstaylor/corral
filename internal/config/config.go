@@ -36,7 +36,9 @@ type ProfileMeta struct {
 }
 
 type Config struct {
-	Profiles map[string]ProfileMeta `json:"profiles"`
+	Active      string                 `json:"active,omitempty"`
+	Fingerprint string                 `json:"fingerprint,omitempty"`
+	Profiles    map[string]ProfileMeta `json:"profiles"`
 }
 
 func Read() (Config, error) {
@@ -55,7 +57,20 @@ func Read() (Config, error) {
 		cfg.Profiles = map[string]ProfileMeta{}
 	}
 	cfg = sanitizeProfiles(cfg)
+	cfg = sanitizeActive(cfg)
 	return cfg, nil
+}
+
+// sanitizeActive clears active session state when the active profile is missing.
+func sanitizeActive(cfg Config) Config {
+	if cfg.Active == "" {
+		return cfg
+	}
+	if _, ok := cfg.Profiles[cfg.Active]; !ok {
+		cfg.Active = ""
+		cfg.Fingerprint = ""
+	}
+	return cfg
 }
 
 // sanitizeProfiles removes any profile whose name does not pass ValidateProfileName,
