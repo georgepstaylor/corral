@@ -90,6 +90,10 @@ func sanitizeProfiles(cfg Config) Config {
 	return cfg
 }
 
+// Write persists cfg to disk atomically by writing to a temp file in the
+// same directory and renaming over the destination. A crash mid-write leaves
+// either the previous file intact or the temp file orphaned, never a
+// truncated config.
 func Write(cfg Config) error {
 	if err := os.MkdirAll(paths.ConfigDir(), 0700); err != nil {
 		return err
@@ -98,7 +102,34 @@ func Write(cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(paths.ConfigFile(), data, 0600)
+
+	dir := paths.ConfigDir()
+	f, err := os.CreateTemp(dir, "config-*.json.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := f.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		cleanup()
+		return err
+	}
+	if err := f.Chmod(0600); err != nil {
+		_ = f.Close()
+		cleanup()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpName, paths.ConfigFile()); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }
 
 func SortedNames(cfg Config) []string {

@@ -33,20 +33,35 @@ func cmdRm(name string) {
 		os.Exit(1)
 	}
 
+	isActive := cfg.Active == name
+	title := fmt.Sprintf("Remove profile %q?", name)
+	if isActive {
+		title = fmt.Sprintf("Remove active profile %q? This will also log Wrangler out.", name)
+	}
+
 	var confirmed bool
-	huh.NewForm(huh.NewGroup( //nolint
+	if err := huh.NewForm(huh.NewGroup(
 		huh.NewConfirm().
-			Title(fmt.Sprintf("Remove profile %q?", name)).
+			Title(title).
 			Value(&confirmed),
-	)).Run()
+	)).Run(); err != nil {
+		ui.Fail("could not show confirmation: " + err.Error())
+		os.Exit(1)
+	}
 
 	if !confirmed {
 		return
 	}
 
-	os.Remove(paths.Profile(name))
+	if err := os.Remove(paths.Profile(name)); err != nil && !os.IsNotExist(err) {
+		ui.Fail("could not remove credentials file: " + err.Error())
+		os.Exit(1)
+	}
 	delete(cfg.Profiles, name)
-	if cfg.Active == name {
+	if isActive {
+		if err := os.Remove(paths.WranglerConfig()); err != nil && !os.IsNotExist(err) {
+			fmt.Fprintln(os.Stderr, ui.StyleMuted.Render("warning: could not clear Wrangler session file: "+err.Error()))
+		}
 		wrangler.ClearActiveSession(&cfg)
 	}
 

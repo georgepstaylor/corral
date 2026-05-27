@@ -186,7 +186,11 @@ func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, er
 	if err := RunLogin(meta.Browser); err != nil {
 		return meta, fmt.Errorf("login failed: %w", err)
 	}
-	newID := ResolveAccountID()
+	newID, err := ResolveAccountID()
+	if err != nil {
+		_ = restore()
+		return meta, err
+	}
 	if meta.AccountID != "" && newID != "" && newID != meta.AccountID {
 		_ = restore()
 		return meta, fmt.Errorf(
@@ -242,27 +246,33 @@ func FetchAccounts() []Account {
 	return accounts
 }
 
-func ResolveAccountID() string {
+// ResolveAccountID returns the Cloudflare account ID to associate with the
+// current login. An empty string with nil error means the user dismissed the
+// selection or no accounts were returned; a non-nil error means the form
+// itself failed (e.g. no TTY).
+func ResolveAccountID() (string, error) {
 	accounts := FetchAccounts()
 	switch len(accounts) {
 	case 0:
-		return ""
+		return "", nil
 	case 1:
 		ui.Success("Account: " + ui.StyleBold.Render(accounts[0].Name))
-		return accounts[0].ID
+		return accounts[0].ID, nil
 	default:
 		options := make([]huh.Option[string], len(accounts))
 		for i, a := range accounts {
 			options[i] = huh.NewOption(a.Name, a.ID)
 		}
 		var chosen string
-		huh.NewForm(huh.NewGroup( //nolint
+		if err := huh.NewForm(huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Select account").
 				Options(options...).
 				Value(&chosen),
-		)).Run()
-		return chosen
+		)).Run(); err != nil {
+			return "", fmt.Errorf("could not show account selector: %w", err)
+		}
+		return chosen, nil
 	}
 }
 

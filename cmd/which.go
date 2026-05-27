@@ -23,8 +23,12 @@ func cmdWhich() {
 		_ = config.Write(cfg)
 	}
 
-	if result.Drifted || result.Name == "" {
-		fmt.Println(ui.StyleMuted.Render("No matching profile — session may be using manually set credentials."))
+	if result.Drifted {
+		fmt.Println(ui.StyleMuted.Render("Session has drifted from the last active profile (likely a direct `wrangler login`). Run `corral use <name>` to re-sync."))
+		return
+	}
+	if result.Name == "" {
+		fmt.Println(ui.StyleMuted.Render("No active profile — run `corral use` to switch to one."))
 		return
 	}
 

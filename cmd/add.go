@@ -32,7 +32,12 @@ func cmdAdd(browser string, browserProvided bool) {
 		os.Exit(1)
 	}
 
-	accountID := wrangler.ResolveAccountID()
+	accountID, err := wrangler.ResolveAccountID()
+	if err != nil {
+		_ = restore()
+		ui.Fail(err.Error())
+		os.Exit(1)
+	}
 
 	existing, profileExists := cfg.Profiles[name]
 	if profileExists && existing.AccountID != "" {
