@@ -24,6 +24,8 @@ func cmdAdd(browser string, browserProvided bool) {
 		return
 	}
 
+	restore := wrangler.SnapshotWranglerConfig()
+
 	fmt.Println(ui.StyleMuted.Render("Launching wrangler login…"))
 	if err := wrangler.RunLogin(browser); err != nil {
 		ui.Fail("wrangler login failed: " + err.Error())
@@ -35,12 +37,14 @@ func cmdAdd(browser string, browserProvided bool) {
 	existing, profileExists := cfg.Profiles[name]
 	if profileExists && existing.AccountID != "" {
 		if accountID == "" {
-			ui.Fail("could not verify the Cloudflare account after login (wrangler whoami returned no accounts). Your wrangler session may still have updated; profile files were not changed.")
+			_ = restore()
+			ui.Fail("could not verify the Cloudflare account after login (wrangler whoami returned no accounts). Your previous wrangler session has been restored.")
 			os.Exit(1)
 		}
 		if accountID != existing.AccountID {
+			_ = restore()
 			ui.Fail(fmt.Sprintf(
-				"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
+				"re-authentication would change the account for profile %q (stored %s, current login %s). Your previous wrangler session has been restored. Use another profile name, or run %s and add again.",
 				name, existing.AccountID, accountID, ui.StyleAccent.Render("corral rm "+name),
 			))
 			os.Exit(1)

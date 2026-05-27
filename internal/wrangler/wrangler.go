@@ -94,6 +94,23 @@ func makeBrowserShim() (dir string, cleanup func(), err error) {
 	return dir, func() { os.RemoveAll(dir) }, nil
 }
 
+// SnapshotWranglerConfig reads the current default.toml and returns a function
+// that restores it to that state. If the file does not exist, restore is a no-op.
+// Use this before calling RunLogin to allow rollback if subsequent validation fails.
+func SnapshotWranglerConfig() func() error {
+	p := paths.WranglerConfig()
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return func() error { return nil }
+	}
+	return func() error {
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			return err
+		}
+		return os.WriteFile(p, data, 0600)
+	}
+}
+
 func ActiveProfile(cfg config.Config) string {
 	current, err := os.ReadFile(paths.WranglerConfig())
 	if err != nil {
@@ -133,11 +150,13 @@ func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (conf
 }
 
 func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, error) {
+	restore := SnapshotWranglerConfig()
 	if err := RunLogin(meta.Browser); err != nil {
 		return meta, fmt.Errorf("wrangler login failed: %w", err)
 	}
 	newID := ResolveAccountID()
 	if meta.AccountID != "" && newID != "" && newID != meta.AccountID {
+		_ = restore()
 		return meta, fmt.Errorf(
 			"re-authentication changed account (stored %s, got %s); to switch accounts, `corral rm %s` and `corral add` a new profile",
 			meta.AccountID, newID, name,
