@@ -9,7 +9,7 @@ import (
 
 type cli struct {
 	Use    useCmd    `cmd:"" default:"withargs" help:"Switch profile (interactive picker)."`
-	Add    addCmd    `cmd:"" help:"Add a new profile via wrangler login."`
+	Add    addCmd    `cmd:"" help:"Add a new profile via Cloudflare OAuth login."`
 	Ls     lsCmd     `cmd:"" aliases:"list" help:"List all profiles."`
 	Rm     rmCmd     `cmd:"" aliases:"remove" help:"Remove a profile."`
 	Which  whichCmd  `cmd:"" help:"Show the active profile."`
@@ -18,7 +18,7 @@ type cli struct {
 
 type useCmd struct {
 	Browser string `help:"Browser to open the login flow in (macOS only)."`
-	Reauth  bool   `help:"Force a fresh wrangler login instead of reusing cached credentials."`
+	Reauth  bool   `help:"Force a fresh Cloudflare login instead of reusing cached credentials."`
 	Query   string `arg:"" optional:"" help:"Fuzzy match; auto-switches on a unique hit."`
 }
 

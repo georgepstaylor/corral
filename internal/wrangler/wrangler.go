@@ -4,96 +4,21 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strings"
 
 	"github.com/charmbracelet/huh"
+	"github.com/georgetaylor/corral/internal/auth"
 	"github.com/georgetaylor/corral/internal/config"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
 )
 
-const wranglerBinEnv = "CORRAL_WRANGLER_BIN"
-
-// Cmd returns argv[0] and prefix args corral uses before forwarding wrangler subcommands.
-func Cmd() (string, []string) {
-	if p := strings.TrimSpace(os.Getenv(wranglerBinEnv)); p != "" {
-		return p, nil
-	}
-	if local := findLocalBin(); local != "" {
-		return local, nil
-	}
-	if p, err := exec.LookPath("wrangler"); err == nil {
-		return p, nil
-	}
-	if _, err := exec.LookPath("npx"); err == nil {
-		return "npx", []string{"wrangler"}
-	}
-	return "bunx", []string{"wrangler"}
-}
-
-func findLocalBin() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	names := []string{"wrangler"}
-	if runtime.GOOS == "windows" {
-		names = []string{"wrangler.cmd", "wrangler"}
-	}
-	for {
-		base := filepath.Join(dir, "node_modules", ".bin")
-		for _, name := range names {
-			p := filepath.Join(base, name)
-			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-				return p
-			}
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
-
+// RunLogin runs the Cloudflare OAuth flow and writes credentials to default.toml.
 func RunLogin(browser string) error {
-	bin, args := Cmd()
-	cmd := exec.Command(bin, append(args, "login")...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-
-	if browser != "" && runtime.GOOS == "darwin" {
-		dir, cleanup, err := makeBrowserShim()
-		if err == nil {
-			defer cleanup()
-			cmd.Env = append(os.Environ(),
-				"PATH="+dir+":"+os.Getenv("PATH"),
-				"WR_BROWSER="+browser,
-			)
-		}
-	}
-
-	return cmd.Run()
-}
-
-func makeBrowserShim() (dir string, cleanup func(), err error) {
-	dir, err = os.MkdirTemp("", "corral-browser-*")
-	if err != nil {
-		return "", nil, err
-	}
-	script := filepath.Join(dir, "open")
-	const content = "#!/bin/sh\nexec /usr/bin/open -a \"$WR_BROWSER\" \"$@\"\n"
-	if err := os.WriteFile(script, []byte(content), 0755); err != nil {
-		os.RemoveAll(dir)
-		return "", nil, err
-	}
-	return dir, func() { os.RemoveAll(dir) }, nil
+	return auth.Login(browser)
 }
 
 // SnapshotWranglerConfig reads the current default.toml and returns a function
@@ -138,7 +63,7 @@ func ClearActiveSession(cfg *config.Config) {
 }
 
 // ResolveActive returns the active profile. When verify is false (e.g. corral prompt),
-// the stored active name is returned without calling wrangler whoami.
+// the stored active name is returned without verifying the live session.
 func ResolveActive(cfg *config.Config, verify bool) ActiveResult {
 	if cfg.Active != "" {
 		if _, ok := cfg.Profiles[cfg.Active]; !ok {
@@ -243,7 +168,7 @@ func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (conf
 		return reauthProfile(name, meta)
 	}
 	if _, err := os.Stat(src); os.IsNotExist(err) {
-		fmt.Println(ui.StyleMuted.Render("No credentials for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — launching wrangler login…"))
+		fmt.Println(ui.StyleMuted.Render("No credentials for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — launching Cloudflare login…"))
 		return reauthProfile(name, meta)
 	}
 	if err := CopyFile(src, paths.WranglerConfig()); err != nil {
@@ -252,14 +177,14 @@ func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (conf
 	if CredentialsValid(meta) {
 		return meta, nil
 	}
-	fmt.Println(ui.StyleMuted.Render("Session expired for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — re-launching wrangler login…"))
+	fmt.Println(ui.StyleMuted.Render("Session expired for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — re-launching Cloudflare login…"))
 	return reauthProfile(name, meta)
 }
 
 func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, error) {
 	restore := SnapshotWranglerConfig()
 	if err := RunLogin(meta.Browser); err != nil {
-		return meta, fmt.Errorf("wrangler login failed: %w", err)
+		return meta, fmt.Errorf("login failed: %w", err)
 	}
 	newID := ResolveAccountID()
 	if meta.AccountID != "" && newID != "" && newID != meta.AccountID {
@@ -306,28 +231,13 @@ type Account struct {
 }
 
 func FetchAccounts() []Account {
-	bin, args := Cmd()
-	cmd := exec.Command(bin, append(args, "whoami", "--json")...)
-	out, err := cmd.Output()
+	list, err := auth.ListAccounts()
 	if err != nil {
 		return nil
 	}
-
-	var payload struct {
-		Accounts []struct {
-			Name string `json:"name"`
-			ID   string `json:"id"`
-		} `json:"accounts"`
-	}
-	if err := json.Unmarshal(out, &payload); err != nil {
-		return nil
-	}
-
-	accounts := make([]Account, 0, len(payload.Accounts))
-	for _, a := range payload.Accounts {
-		if a.ID != "" {
-			accounts = append(accounts, Account{Name: a.Name, ID: a.ID})
-		}
+	accounts := make([]Account, 0, len(list))
+	for _, a := range list {
+		accounts = append(accounts, Account{Name: a.Name, ID: a.ID})
 	}
 	return accounts
 }

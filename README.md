@@ -8,7 +8,7 @@ If you work across more than one Cloudflare account, Wrangler only keeps one act
 
 ## Install
 
-Requires Go 1.26+ and [Wrangler](https://developers.cloudflare.com/workers/wrangler/) on your `PATH` (or a local project install).
+Requires Go 1.26+.
 
 ```bash
 go install github.com/georgetaylor/corral@latest
@@ -27,7 +27,7 @@ This installs `corral` to `~/.local/bin/corral`. Make sure that directory is on 
 ## Quick start
 
 ```bash
-# Add a profile (runs wrangler login, then saves credentials)
+# Add a profile (OAuth login, then saves credentials)
 corral add
 
 # Switch profiles (interactive fuzzy picker)
@@ -48,7 +48,7 @@ corral which
 | ---------------------- | ------------------------------------------------------------------- |
 | `corral`               | Same as `corral use` — interactive profile picker                   |
 | `corral use [<query>]` | Switch profile; fuzzy-filters when a query is given                 |
-| `corral add`           | Add a profile via `wrangler login`                                  |
+| `corral add`           | Add a profile via Cloudflare OAuth login                            |
 | `corral ls`            | List all profiles (alias: `list`)                                   |
 | `corral rm <name>`     | Remove a profile (alias: `remove`)                                  |
 | `corral which`         | Show the active profile                                             |
@@ -58,7 +58,7 @@ corral which
 
 **`corral use`**
 
-- `--reauth` — force a fresh `wrangler login` instead of reusing cached credentials
+- `--reauth` — force a fresh Cloudflare login instead of reusing cached credentials
 - `--browser <app>` — browser to open the login flow in (macOS only)
 
 **`corral add`**
@@ -69,7 +69,9 @@ corral which
 
 Each profile stores a snapshot of Wrangler's credentials file. When you switch, corral copies the chosen profile into `~/.wrangler/config/default.toml`.
 
-On switch, corral checks whether the session is still valid. If credentials are missing or expired, it re-runs `wrangler login` automatically. Re-authentication is tied to the profile's stored Cloudflare account — logging in as a different account is rejected so profiles don't silently drift.
+corral handles OAuth login and session verification natively — no Wrangler or Node.js install required for profile management. When you run `wrangler deploy`, `wrangler dev`, etc., Wrangler reads the credentials corral wrote.
+
+On switch, corral checks whether the session is still valid. If credentials are missing or expired, it re-runs OAuth login automatically. Re-authentication is tied to the profile's stored Cloudflare account — logging in as a different account is rejected so profiles don't silently drift.
 
 Config and profile files live under `~/.config/corral/`:
 
@@ -100,14 +102,4 @@ fi
 command = "corral prompt"
 when = "corral prompt"
 format = "as [☁ $output](#FAAD3F)"
-```
-
-## Environment variables
-
-| Variable              | Description                                                                                                                                   |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CORRAL_WRANGLER_BIN` | Override the Wrangler binary corral invokes (default: local project binary, then `wrangler` on `PATH`, then `npx wrangler` / `bunx wrangler`) |
-
-```
-
 ```

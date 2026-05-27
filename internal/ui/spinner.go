@@ -9,7 +9,7 @@ import (
 // RunWithSpinner runs work in a goroutine while a bubbletea spinner animates
 // in the foreground. Returns once work() completes. If the user hits ctrl-c
 // the spinner exits but work() keeps running to completion (we can't safely
-// cancel an in-flight wrangler exec without leaving its config half-written).
+// cancel an in-flight network request without leaving auth state half-written).
 func RunWithSpinner(label string, work func()) {
 	s := spinner.New()
 	s.Spinner = spinner.Dot

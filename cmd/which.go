@@ -24,7 +24,7 @@ func cmdWhich() {
 	}
 
 	if result.Drifted || result.Name == "" {
-		fmt.Println(ui.StyleMuted.Render("No matching profile — wrangler may be using manually set credentials."))
+		fmt.Println(ui.StyleMuted.Render("No matching profile — session may be using manually set credentials."))
 		return
 	}
 
