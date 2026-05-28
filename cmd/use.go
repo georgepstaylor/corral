@@ -10,6 +10,8 @@ import (
 )
 
 func cmdUse(browser, query string, reauth bool) {
+	defer acquireLock()()
+
 	cfg, err := config.Read()
 	if err != nil {
 		ui.Fail(err.Error())

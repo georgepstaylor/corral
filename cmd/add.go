@@ -13,6 +13,8 @@ import (
 )
 
 func cmdAdd(browser string, browserProvided bool) {
+	defer acquireLock()()
+
 	cfg, err := config.Read()
 	if err != nil {
 		ui.Fail(err.Error())

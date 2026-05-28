@@ -109,27 +109,20 @@ func Write(cfg Config) error {
 		return err
 	}
 	tmpName := f.Name()
-	cleanup := func() { _ = os.Remove(tmpName) }
+	defer os.Remove(tmpName)
 
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
-		cleanup()
 		return err
 	}
 	if err := f.Chmod(0600); err != nil {
 		_ = f.Close()
-		cleanup()
 		return err
 	}
 	if err := f.Close(); err != nil {
-		cleanup()
 		return err
 	}
-	if err := os.Rename(tmpName, paths.ConfigFile()); err != nil {
-		cleanup()
-		return err
-	}
-	return nil
+	return os.Rename(tmpName, paths.ConfigFile())
 }
 
 func SortedNames(cfg Config) []string {

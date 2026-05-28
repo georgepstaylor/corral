@@ -38,7 +38,7 @@ corral
 # Switch directly when the match is unique
 corral use work
 
-# See what's active
+# See what profile is active
 corral which
 ```
 

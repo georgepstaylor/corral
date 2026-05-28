@@ -12,6 +12,8 @@ import (
 )
 
 func cmdRm(name string) {
+	defer acquireLock()()
+
 	if name == "" {
 		ui.Fail("usage: corral rm <name>")
 		os.Exit(1)
