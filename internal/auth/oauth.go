@@ -148,6 +148,11 @@ func expirationFromExpiresIn(seconds int) string {
 	return time.Now().UTC().Add(time.Duration(seconds) * time.Second).Format(time.RFC3339Nano)
 }
 
+// expiryBuffer treats a token as expired this long before its real expiry, so
+// a request issued just under the wire still has a valid token by the time it
+// reaches Cloudflare (clock skew + request latency). Mirrors Wrangler's behaviour.
+const expiryBuffer = time.Minute
+
 func isExpired(cfg Config) bool {
 	if cfg.OAuthToken == "" {
 		return true
@@ -162,5 +167,5 @@ func isExpired(cfg Config) bool {
 	if err != nil {
 		return true
 	}
-	return !time.Now().Before(exp)
+	return !time.Now().Add(expiryBuffer).Before(exp)
 }

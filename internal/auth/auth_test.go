@@ -131,6 +131,30 @@ func TestExchangeRefreshTokenPreservesRefreshWhenOmitted(t *testing.T) {
 	}
 }
 
+func TestIsExpired(t *testing.T) {
+	now := time.Now().UTC()
+	cases := []struct {
+		name string
+		cfg  Config
+		want bool
+	}{
+		{"no token", Config{ExpirationTime: now.Add(time.Hour).Format(time.RFC3339Nano)}, true},
+		{"no expiry", Config{OAuthToken: "x"}, true},
+		{"unparseable expiry", Config{OAuthToken: "x", ExpirationTime: "not-a-time"}, true},
+		{"well in the future", Config{OAuthToken: "x", ExpirationTime: now.Add(time.Hour).Format(time.RFC3339Nano)}, false},
+		{"already past", Config{OAuthToken: "x", ExpirationTime: now.Add(-time.Hour).Format(time.RFC3339Nano)}, true},
+		{"inside skew buffer", Config{OAuthToken: "x", ExpirationTime: now.Add(30 * time.Second).Format(time.RFC3339Nano)}, true},
+		{"just outside skew buffer", Config{OAuthToken: "x", ExpirationTime: now.Add(2 * time.Minute).Format(time.RFC3339Nano)}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isExpired(tc.cfg); got != tc.want {
+				t.Fatalf("isExpired = %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRefreshIfNeededSkipsValidToken(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
