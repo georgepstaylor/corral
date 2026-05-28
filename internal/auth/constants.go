@@ -6,7 +6,6 @@ const (
 	defaultTokenURL = "https://dash.cloudflare.com/oauth2/token"
 	defaultAPIBase  = "https://api.cloudflare.com/client/v4"
 	oauthCallback   = "http://localhost:8976/oauth/callback"
-	callbackHost    = "127.0.0.1"
 	callbackPort    = "8976"
 	grantedRedirect = "https://welcome.developers.workers.dev/wrangler-oauth-consent-granted"
 	deniedRedirect  = "https://welcome.developers.workers.dev/wrangler-oauth-consent-denied"
