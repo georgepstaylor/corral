@@ -12,6 +12,8 @@ import (
 )
 
 func cmdLs() {
+	defer acquireLock()()
+
 	cfg, err := config.Read()
 	if err != nil {
 		ui.Fail(err.Error())
