@@ -10,6 +10,31 @@ import (
 	"github.com/georgetaylor/corral/internal/paths"
 )
 
+func TestProfileForAccount(t *testing.T) {
+	cfg := Config{Profiles: map[string]ProfileMeta{
+		"work":     {AccountID: "acc-1"},
+		"personal": {AccountID: "acc-2"},
+		"nocreds":  {},
+	}}
+
+	// Another profile already owns the account.
+	if got := ProfileForAccount(cfg, "acc-2", "work"); got != "personal" {
+		t.Fatalf("ProfileForAccount(acc-2, work) = %q; want personal", got)
+	}
+	// Re-adding under the same name that owns it is not a conflict.
+	if got := ProfileForAccount(cfg, "acc-1", "work"); got != "" {
+		t.Fatalf("ProfileForAccount(acc-1, work) = %q; want \"\"", got)
+	}
+	// Account not claimed by anyone.
+	if got := ProfileForAccount(cfg, "acc-3", "work"); got != "" {
+		t.Fatalf("ProfileForAccount(acc-3, work) = %q; want \"\"", got)
+	}
+	// Empty account never matches (e.g. profiles without a stored AccountID).
+	if got := ProfileForAccount(cfg, "", "work"); got != "" {
+		t.Fatalf("ProfileForAccount(\"\", work) = %q; want \"\"", got)
+	}
+}
+
 func TestValidateProfileName(t *testing.T) {
 	valid := []string{
 		"work",

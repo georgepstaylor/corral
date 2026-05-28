@@ -111,3 +111,22 @@ func SortedNames(cfg Config) []string {
 	slices.Sort(names)
 	return names
 }
+
+// ProfileForAccount returns the name of the profile bound to accountID,
+// ignoring the profile named exclude (pass the profile being added/updated).
+// It returns "" when accountID is empty or no other profile claims it. Names
+// are scanned in sorted order so the result is deterministic.
+func ProfileForAccount(cfg Config, accountID, exclude string) string {
+	if accountID == "" {
+		return ""
+	}
+	for _, name := range SortedNames(cfg) {
+		if name == exclude {
+			continue
+		}
+		if cfg.Profiles[name].AccountID == accountID {
+			return name
+		}
+	}
+	return ""
+}

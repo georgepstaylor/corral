@@ -59,6 +59,19 @@ func cmdAdd(browser string, browserProvided bool) {
 		}
 	}
 
+	// One account maps to one profile. If this login resolves to an account
+	// already claimed by a different profile, refuse rather than create a
+	// duplicate that would be indistinguishable in the picker.
+	if owner := config.ProfileForAccount(cfg, accountID, name); owner != "" {
+		_ = restore()
+		ui.Fail(fmt.Sprintf(
+			"account %s is already saved as profile %s. Your previous session has been restored. Switch to it with %s, or remove it first with %s.",
+			accountID, ui.StyleBold.Render(owner),
+			ui.StyleAccent.Render("corral use "+owner), ui.StyleAccent.Render("corral rm "+owner),
+		))
+		os.Exit(1)
+	}
+
 	if err := saveCredentials(name); err != nil {
 		ui.Fail(err.Error())
 		os.Exit(1)
