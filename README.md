@@ -8,7 +8,7 @@ If you work across more than one Cloudflare account, Wrangler only keeps one act
 
 ## Install
 
-Requires Go 1.26+.
+Requires Go 1.24+.
 
 ```bash
 go install github.com/georgetaylor/corral@latest
