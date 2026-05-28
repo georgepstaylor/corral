@@ -66,7 +66,7 @@ func postToken(body url.Values) (tokenResponse, int, error) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return tokenResponse{}, 0, fmt.Errorf("token request failed: %w", err)
 	}

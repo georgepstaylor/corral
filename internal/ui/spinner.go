@@ -6,10 +6,14 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// RunWithSpinner runs work in a goroutine while a bubbletea spinner animates
-// in the foreground. Returns once work() completes. If the user hits ctrl-c
-// the spinner exits but work() keeps running to completion (we can't safely
-// cancel an in-flight network request without leaving auth state half-written).
+// RunWithSpinner runs work in a goroutine while a bubbletea spinner animates in
+// the foreground and returns once work() completes. The 15s HTTP client timeout
+// in the auth package bounds how long work() can block.
+//
+// Caveat: on an external SIGINT (e.g. `kill -INT`) bubbletea returns early while
+// work() is still running detached, so a caller reading a variable work() writes
+// can race it. The spinner runs in raw mode, so a keyboard ctrl-c is a key byte,
+// not a signal — this only fires on a real signal, a narrow case left unguarded.
 func RunWithSpinner(label string, work func()) {
 	s := spinner.New()
 	s.Spinner = spinner.Dot

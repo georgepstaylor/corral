@@ -67,7 +67,7 @@ func listAccountsWithToken(token string) ([]Account, error) {
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("accounts request failed: %w", err)
 		}
