@@ -5,13 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/charmbracelet/huh"
 	"github.com/georgetaylor/corral/internal/auth"
 	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
 )
@@ -171,7 +171,7 @@ func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (conf
 		fmt.Println(ui.StyleMuted.Render("No credentials for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — launching Cloudflare login…"))
 		return reauthProfile(name, meta)
 	}
-	if err := CopyFile(src, paths.WranglerConfig()); err != nil {
+	if err := fs.CopyFile(src, paths.WranglerConfig()); err != nil {
 		return meta, err
 	}
 	if CredentialsValid(meta) {
@@ -204,7 +204,7 @@ func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, er
 	if err := os.MkdirAll(paths.ProfilesDir(), 0700); err != nil {
 		return meta, err
 	}
-	if err := CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
+	if err := fs.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
 		return meta, err
 	}
 	return meta, nil
@@ -274,37 +274,4 @@ func ResolveAccountID() (string, error) {
 		}
 		return chosen, nil
 	}
-}
-
-func CopyFile(src, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
-		return err
-	}
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	dir := filepath.Dir(dst)
-	base := filepath.Base(dst)
-	f, err := os.CreateTemp(dir, base+".*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := f.Name()
-	defer os.Remove(tmpName)
-
-	if _, err := io.Copy(f, in); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Chmod(0600); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, dst)
 }

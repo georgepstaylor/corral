@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 )
 
@@ -95,34 +96,11 @@ func sanitizeProfiles(cfg Config) Config {
 // either the previous file intact or the temp file orphaned, never a
 // truncated config.
 func Write(cfg Config) error {
-	if err := os.MkdirAll(paths.ConfigDir(), 0700); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-
-	dir := paths.ConfigDir()
-	f, err := os.CreateTemp(dir, "config-*.json.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := f.Name()
-	defer os.Remove(tmpName)
-
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Chmod(0600); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, paths.ConfigFile())
+	return fs.WriteFile(paths.ConfigFile(), data)
 }
 
 func SortedNames(cfg Config) []string {

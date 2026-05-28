@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
 	"github.com/georgetaylor/corral/internal/wrangler"
@@ -116,7 +117,7 @@ func saveCredentials(name string) error {
 	if err := os.MkdirAll(paths.ProfilesDir(), 0700); err != nil {
 		return fmt.Errorf("could not create profiles dir: %w", err)
 	}
-	if err := wrangler.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
+	if err := fs.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
 		return fmt.Errorf("could not save credentials: %w", err)
 	}
 	return nil

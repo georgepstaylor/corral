@@ -3,8 +3,8 @@ package auth
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
+	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -42,12 +42,9 @@ func Save(cfg Config) error {
 }
 
 func SaveToPath(path string, cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
 	data, err := toml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("encode auth config: %w", err)
 	}
-	return os.WriteFile(path, data, 0600)
+	return fs.WriteFile(path, data)
 }
