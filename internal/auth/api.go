@@ -9,7 +9,7 @@ import (
 	"strconv"
 )
 
-// Resource represents a Cloudflare Account
+// Account is a Cloudflare account available to the current session.
 type Account struct {
 	Name string
 	ID   string

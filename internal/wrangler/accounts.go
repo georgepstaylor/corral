@@ -9,33 +9,24 @@ import (
 	"github.com/georgetaylor/corral/internal/ui"
 )
 
-type Account struct {
-	Name string
-	ID   string
-}
-
-func FetchAccounts() []Account {
+func FetchAccounts() []auth.Account {
 	list, err := auth.ListAccounts()
 	if err != nil {
 		return nil
 	}
-	accounts := make([]Account, 0, len(list))
-	for _, a := range list {
-		accounts = append(accounts, Account{Name: a.Name, ID: a.ID})
-	}
-	return accounts
+	return list
 }
 
 // fetchAccountsWithSpinner lists the current session's accounts while showing a spinner.
-func fetchAccountsWithSpinner() []Account {
-	var accounts []Account
+func fetchAccountsWithSpinner() []auth.Account {
+	var accounts []auth.Account
 	ui.RunWithSpinner("Checking Cloudflare session…", func() {
 		accounts = FetchAccounts()
 	})
 	return accounts
 }
 
-func sessionMatchesAccounts(meta config.ProfileMeta, accounts []Account) bool {
+func sessionMatchesAccounts(meta config.ProfileMeta, accounts []auth.Account) bool {
 	if len(accounts) == 0 {
 		return false
 	}
