@@ -169,11 +169,7 @@ func profileNotes(name, active string, meta config.ProfileMeta) []string {
 		notes = append(notes, "active")
 	}
 	if meta.AccountID != "" {
-		id := meta.AccountID
-		if len(id) > 8 {
-			id = id[:8] + "…"
-		}
-		notes = append(notes, "account: "+id)
+		notes = append(notes, "account: "+meta.AccountID)
 	}
 	if _, err := os.Stat(paths.Profile(name)); os.IsNotExist(err) {
 		notes = append(notes, "no credentials — will login")

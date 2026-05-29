@@ -39,11 +39,7 @@ func cmdWhich() {
 	lines := []string{ui.StyleBold.Render(active)}
 
 	if meta.AccountID != "" {
-		id := meta.AccountID
-		if len(id) > 12 {
-			id = id[:12] + "…"
-		}
-		lines = append(lines, ui.StyleMuted.Render("account  ")+id)
+		lines = append(lines, ui.StyleMuted.Render("account  ")+meta.AccountID)
 	}
 
 	lines = append(lines, ui.StyleMuted.Render("creds    ")+ui.StyleMuted.Render(paths.Profile(active)))

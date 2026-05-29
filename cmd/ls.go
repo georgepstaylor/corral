@@ -53,11 +53,7 @@ func lsTags(name string, meta config.ProfileMeta, active string) []string {
 		tags = append(tags, ui.StyleMuted.Render("active"))
 	}
 	if meta.AccountID != "" {
-		id := meta.AccountID
-		if len(id) > 8 {
-			id = id[:8] + "…"
-		}
-		tags = append(tags, ui.StyleMuted.Render("account: "+id))
+		tags = append(tags, ui.StyleMuted.Render("account: "+meta.AccountID))
 	}
 	if _, err := os.Stat(paths.Profile(name)); os.IsNotExist(err) {
 		tags = append(tags, ui.StyleMuted.Render("no credentials"))
