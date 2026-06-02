@@ -48,6 +48,13 @@ func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (conf
 		return meta, err
 	}
 	if CredentialsValid(meta) {
+		// Validation may have refreshed/rotated the token in default.toml.
+		// Persist it so the snapshot doesn't drift and a rotated refresh token
+		// isn't lost.
+		if err := fs.CopyFile(paths.WranglerConfig(), src); err != nil {
+			fmt.Fprintln(os.Stderr, ui.StyleMuted.Render(
+				"warning: could not update stored credentials for "+name+": "+err.Error()))
+		}
 		return meta, nil
 	}
 	fmt.Println(ui.StyleMuted.Render("Session expired for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — re-launching Cloudflare login…"))

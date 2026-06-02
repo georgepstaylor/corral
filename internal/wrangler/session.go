@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/georgetaylor/corral/internal/config"
+	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 )
 
@@ -75,6 +76,7 @@ func resolveActiveVerified(cfg *config.Config) ActiveResult {
 	meta := cfg.Profiles[name]
 	if sessionMatchesAccounts(meta, fetchAccountsWithSpinner()) {
 		cfg.Fingerprint = fp
+		_ = fs.WriteFile(paths.Profile(name), data) // keep snapshot in sync; best-effort
 		return ActiveResult{Name: name, Dirty: true}
 	}
 
