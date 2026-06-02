@@ -10,6 +10,14 @@ import (
 )
 
 // Config is Wrangler's user auth file shape (~/.wrangler/config/default.toml).
+//
+// Only the four fields below are modelled. SaveToPath marshals exactly these,
+// so any other key Wrangler may write to default.toml is dropped whenever corral
+// rewrites the file in place — most notably on token refresh (see RefreshIfNeeded).
+// Wrangler writes only these four today; if that changes, model the new fields
+// here or switch the refresh path to a merge-write. Profile snapshots are taken
+// with fs.CopyFile (byte-for-byte) and so are unaffected — only the in-place
+// rewrite is lossy.
 type Config struct {
 	OAuthToken     string   `toml:"oauth_token"`
 	RefreshToken   string   `toml:"refresh_token"`

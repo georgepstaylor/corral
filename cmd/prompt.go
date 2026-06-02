@@ -17,7 +17,7 @@ func cmdPrompt() {
 	if err != nil {
 		os.Exit(1)
 	}
-	result := wrangler.ResolveActive(&cfg, false)
+	result := wrangler.ResolveActive(&cfg, wrangler.VerifyFingerprint)
 	if result.Name == "" {
 		os.Exit(1)
 	}

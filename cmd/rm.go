@@ -12,8 +12,6 @@ import (
 )
 
 func cmdRm(name string) {
-	defer acquireLock()()
-
 	if name == "" {
 		ui.Fail("usage: corral rm <name>")
 		os.Exit(1)
@@ -35,9 +33,8 @@ func cmdRm(name string) {
 		os.Exit(1)
 	}
 
-	isActive := cfg.Active == name
 	title := fmt.Sprintf("Remove profile %q?", name)
-	if isActive {
+	if cfg.Active == name {
 		title = fmt.Sprintf("Remove active profile %q? This will also log Wrangler out.", name)
 	}
 
@@ -55,12 +52,23 @@ func cmdRm(name string) {
 		return
 	}
 
+	// Commit: take the exclusive lock only for the writes, re-reading config so
+	// the active-profile decision reflects current state.
+	release := acquireLock()
+	defer release()
+
+	cfg, err = config.Read()
+	if err != nil {
+		ui.Fail(err.Error())
+		os.Exit(1)
+	}
+
 	if err := os.Remove(paths.Profile(name)); err != nil && !os.IsNotExist(err) {
 		ui.Fail("could not remove credentials file: " + err.Error())
 		os.Exit(1)
 	}
 	delete(cfg.Profiles, name)
-	if isActive {
+	if cfg.Active == name {
 		if err := os.Remove(paths.WranglerConfig()); err != nil && !os.IsNotExist(err) {
 			fmt.Fprintln(os.Stderr, ui.StyleMuted.Render("warning: could not clear Wrangler session file: "+err.Error()))
 		}

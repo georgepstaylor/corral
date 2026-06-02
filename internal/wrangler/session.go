@@ -18,6 +18,19 @@ type ActiveResult struct {
 	Dirty   bool
 }
 
+// VerifyMode controls how much ResolveActive trusts the recorded active profile.
+type VerifyMode int
+
+const (
+	// VerifyFingerprint confirms the live Wrangler config still matches the
+	// recorded fingerprint using only a local file read (no network). Used by
+	// `corral prompt`, which runs on every shell render and must stay fast.
+	VerifyFingerprint VerifyMode = iota
+	// VerifyFull additionally re-checks the account via the Cloudflare API when
+	// the fingerprint has drifted. Used by use/which/ls.
+	VerifyFull
+)
+
 // SetActiveSession records name as the active profile and fingerprints the live Wrangler config.
 func SetActiveSession(cfg *config.Config, name string) error {
 	fp, err := WranglerConfigFingerprint()
@@ -35,20 +48,20 @@ func ClearActiveSession(cfg *config.Config) {
 	cfg.Fingerprint = ""
 }
 
-// ResolveActive returns the active profile. When verify is false (e.g. corral prompt),
-// the stored active name is returned without verifying the live session.
-func ResolveActive(cfg *config.Config, verify bool) ActiveResult {
+// ResolveActive returns the active profile, verifying the live session to the
+// degree requested by mode (see VerifyMode).
+func ResolveActive(cfg *config.Config, mode VerifyMode) ActiveResult {
 	if cfg.Active != "" {
 		if _, ok := cfg.Profiles[cfg.Active]; !ok {
 			ClearActiveSession(cfg)
 			return ActiveResult{Dirty: true}
 		}
-		if !verify {
-			return ActiveResult{Name: cfg.Active}
+		if mode == VerifyFingerprint {
+			return resolveActiveFingerprint(cfg)
 		}
 		return resolveActiveVerified(cfg)
 	}
-	if !verify {
+	if mode == VerifyFingerprint {
 		return ActiveResult{}
 	}
 	name := matchProfileByCredentials(*cfg)
@@ -59,6 +72,21 @@ func ResolveActive(cfg *config.Config, verify bool) ActiveResult {
 		return ActiveResult{}
 	}
 	return ActiveResult{Name: name, Dirty: true}
+}
+
+// resolveActiveFingerprint confirms the live Wrangler config still matches the
+// recorded fingerprint with a local read only — no network, no mutation. A
+// mismatch (or a missing/unreadable live config) reports drift so a read-only
+// caller like `corral prompt` shows nothing rather than a stale profile name.
+func resolveActiveFingerprint(cfg *config.Config) ActiveResult {
+	data, err := os.ReadFile(paths.WranglerConfig())
+	if err != nil {
+		return ActiveResult{Drifted: true}
+	}
+	if fingerprintData(data) == cfg.Fingerprint {
+		return ActiveResult{Name: cfg.Active}
+	}
+	return ActiveResult{Drifted: true}
 }
 
 func resolveActiveVerified(cfg *config.Config) ActiveResult {
@@ -74,7 +102,13 @@ func resolveActiveVerified(cfg *config.Config) ActiveResult {
 	}
 
 	meta := cfg.Profiles[name]
-	if sessionMatchesAccounts(meta, fetchAccountsWithSpinner()) {
+	accounts, err := fetchAccounts()
+	if err != nil {
+		// Couldn't verify (offline?) — keep the active profile rather than
+		// clearing it or reporting drift. Fingerprint stays stale to re-check later.
+		return ActiveResult{Name: name}
+	}
+	if sessionMatchesAccounts(meta, accounts) {
 		cfg.Fingerprint = fp
 		_ = fs.WriteFile(paths.Profile(name), data) // keep snapshot in sync; best-effort
 		return ActiveResult{Name: name, Dirty: true}

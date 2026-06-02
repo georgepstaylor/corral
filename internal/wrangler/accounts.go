@@ -9,21 +9,34 @@ import (
 	"github.com/georgetaylor/corral/internal/ui"
 )
 
-func FetchAccounts() []auth.Account {
-	list, err := auth.ListAccounts()
-	if err != nil {
-		return nil
-	}
-	return list
+// fetchAccountsWithSpinner lists the current LIVE session's accounts (reading
+// and refreshing default.toml) while showing a spinner. The error lets callers
+// tell a failed request from a different account set.
+func fetchAccountsWithSpinner() ([]auth.Account, error) {
+	var (
+		accounts []auth.Account
+		err      error
+	)
+	ui.RunWithSpinner("Checking Cloudflare session…", func() {
+		accounts, err = auth.ListAccounts()
+	})
+	return accounts, err
 }
 
-// fetchAccountsWithSpinner lists the current session's accounts while showing a spinner.
-func fetchAccountsWithSpinner() []auth.Account {
-	var accounts []auth.Account
+// fetchAccounts is a seam so tests can stub live-session account listing.
+var fetchAccounts = fetchAccountsWithSpinner
+
+// accountsForConfig lists accounts for in-memory credentials (post-login, before
+// anything is written to disk) while showing a spinner. Seam for tests.
+var accountsForConfig = func(cfg auth.Config) ([]auth.Account, error) {
+	var (
+		accounts []auth.Account
+		err      error
+	)
 	ui.RunWithSpinner("Checking Cloudflare session…", func() {
-		accounts = FetchAccounts()
+		accounts, err = auth.ListAccountsForConfig(cfg)
 	})
-	return accounts
+	return accounts, err
 }
 
 func sessionMatchesAccounts(meta config.ProfileMeta, accounts []auth.Account) bool {
@@ -41,16 +54,15 @@ func sessionMatchesAccounts(meta config.ProfileMeta, accounts []auth.Account) bo
 	return false
 }
 
-func CredentialsValid(meta config.ProfileMeta) bool {
-	return sessionMatchesAccounts(meta, fetchAccountsWithSpinner())
-}
-
-// ResolveAccountID returns the Cloudflare account ID to associate with the
-// current login. An empty string with nil error means the user dismissed the
-// selection or no accounts were returned; a non-nil error means the form
-// itself failed (e.g. no TTY).
-func ResolveAccountID() (string, error) {
-	accounts := FetchAccounts()
+// ResolveAccountID returns the Cloudflare account ID to associate with a login,
+// using the in-memory credentials (no on-disk session needed). An empty string
+// with nil error means the user dismissed the selection or the session has no
+// accounts; a non-nil error means listing or the selector failed.
+func ResolveAccountID(cfg auth.Config) (string, error) {
+	accounts, err := accountsForConfig(cfg)
+	if err != nil {
+		return "", err
+	}
 	switch len(accounts) {
 	case 0:
 		return "", nil

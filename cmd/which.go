@@ -20,7 +20,7 @@ func cmdWhich() {
 		os.Exit(1)
 	}
 
-	result := wrangler.ResolveActive(&cfg, true)
+	result := wrangler.ResolveActive(&cfg, wrangler.VerifyFull)
 	if result.Dirty {
 		_ = config.Write(cfg)
 	}

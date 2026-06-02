@@ -3,77 +3,69 @@ package wrangler
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/georgetaylor/corral/internal/auth"
 	"github.com/georgetaylor/corral/internal/config"
-	"github.com/georgetaylor/corral/internal/fs"
 	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
 )
 
-// RunLogin runs the Cloudflare OAuth flow and writes credentials to default.toml.
-func RunLogin(browser string) error {
-	return auth.Login(browser)
+// login is a seam so tests can stand in for the interactive OAuth flow.
+var login = auth.Login
+
+// RunLogin runs the Cloudflare OAuth flow and returns the obtained credentials
+// in memory. It performs no file writes, so it can run without the corral lock.
+func RunLogin(browser string) (auth.Config, error) {
+	return login(browser)
 }
 
-// SnapshotWranglerConfig reads the current default.toml and returns a function
-// that restores it to that state. If the file does not exist, restore is a no-op.
-// Use this before calling RunLogin to allow rollback if subsequent validation fails.
-func SnapshotWranglerConfig() func() error {
-	p := paths.WranglerConfig()
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return func() error { return nil }
-	}
-	return func() error {
-		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
-			return err
-		}
-		return os.WriteFile(p, data, 0600)
-	}
-}
-
-func SwitchProfile(name string, meta config.ProfileMeta, forceReauth bool) (config.ProfileMeta, error) {
+// PrepareSwitch resolves the credentials to install when switching to name,
+// performing OAuth and account verification as needed. It writes NO files, so
+// the (possibly multi-minute) browser/network work runs without the corral
+// lock; callers persist the result via InstallCredentials under the lock. The
+// returned ProfileMeta carries any account-ID update discovered during login.
+func PrepareSwitch(name string, meta config.ProfileMeta, forceReauth bool) (auth.Config, config.ProfileMeta, error) {
 	src := paths.Profile(name)
+
 	if forceReauth {
 		fmt.Println(ui.StyleMuted.Render("Forcing re-authentication for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render("…"))
-		return reauthProfile(name, meta)
+		return prepareReauth(name, meta)
 	}
 	if _, err := os.Stat(src); os.IsNotExist(err) {
 		fmt.Println(ui.StyleMuted.Render("No credentials for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — launching Cloudflare login…"))
-		return reauthProfile(name, meta)
+		return prepareReauth(name, meta)
 	}
-	if err := fs.CopyFile(src, paths.WranglerConfig()); err != nil {
-		return meta, err
-	}
-	if CredentialsValid(meta) {
-		// Validation may have refreshed/rotated the token in default.toml.
-		// Persist it so the snapshot doesn't drift and a rotated refresh token
-		// isn't lost.
-		if err := fs.CopyFile(paths.WranglerConfig(), src); err != nil {
-			fmt.Fprintln(os.Stderr, ui.StyleMuted.Render(
-				"warning: could not update stored credentials for "+name+": "+err.Error()))
+
+	stored, err := auth.LoadFromPath(src)
+	if err == nil {
+		// Refresh in memory (rotated token, if any, is returned — InstallCredentials
+		// persists it to both the profile and default.toml) and confirm the session
+		// still resolves to the profile's account.
+		if refreshed, rerr := auth.RefreshConfig(stored); rerr == nil {
+			if accounts, aerr := accountsForConfig(refreshed); aerr == nil && sessionMatchesAccounts(meta, accounts) {
+				return refreshed, meta, nil
+			}
 		}
-		return meta, nil
 	}
+
 	fmt.Println(ui.StyleMuted.Render("Session expired for ") + ui.StyleBold.Render(name) + ui.StyleMuted.Render(" — re-launching Cloudflare login…"))
-	return reauthProfile(name, meta)
+	return prepareReauth(name, meta)
 }
 
-func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, error) {
-	restore := SnapshotWranglerConfig()
-	if err := RunLogin(meta.Browser); err != nil {
-		return meta, fmt.Errorf("login failed: %w", err)
-	}
-	newID, err := ResolveAccountID()
+// prepareReauth runs OAuth and returns the new credentials + updated meta
+// without writing anything. Account drift (login resolved to a different
+// account than the profile records) is rejected here, before any write.
+func prepareReauth(name string, meta config.ProfileMeta) (auth.Config, config.ProfileMeta, error) {
+	newCfg, err := RunLogin(meta.Browser)
 	if err != nil {
-		_ = restore()
-		return meta, err
+		return auth.Config{}, meta, fmt.Errorf("login failed: %w", err)
+	}
+	newID, err := ResolveAccountID(newCfg)
+	if err != nil {
+		return auth.Config{}, meta, err
 	}
 	if meta.AccountID != "" && newID != "" && newID != meta.AccountID {
-		_ = restore()
-		return meta, fmt.Errorf(
+		return auth.Config{}, meta, fmt.Errorf(
 			"re-authentication changed account (stored %s, got %s); to switch accounts, `corral rm %s` and `corral add` a new profile",
 			meta.AccountID, newID, name,
 		)
@@ -81,11 +73,21 @@ func reauthProfile(name string, meta config.ProfileMeta) (config.ProfileMeta, er
 	if newID != "" {
 		meta.AccountID = newID
 	}
+	return newCfg, meta, nil
+}
+
+// InstallCredentials persists creds as profile name's snapshot and as the live
+// Wrangler session (default.toml). It is the only writer in the switch flow and
+// must be called under the corral lock.
+func InstallCredentials(name string, creds auth.Config) error {
 	if err := os.MkdirAll(paths.ProfilesDir(), 0700); err != nil {
-		return meta, err
+		return err
 	}
-	if err := fs.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
-		return meta, err
+	if err := auth.SaveToPath(paths.Profile(name), creds); err != nil {
+		return fmt.Errorf("could not save credentials: %w", err)
 	}
-	return meta, nil
+	if err := auth.Save(creds); err != nil {
+		return fmt.Errorf("could not write Wrangler session: %w", err)
+	}
+	return nil
 }

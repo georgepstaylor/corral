@@ -10,19 +10,22 @@ import (
 	"time"
 )
 
-// Login runs the Cloudflare OAuth PKCE flow and writes credentials to default.toml.
-func Login(browser string) error {
+// Login runs the Cloudflare OAuth PKCE flow and returns the obtained
+// credentials. It does NOT persist them: the caller decides where to write
+// (profile snapshot and/or default.toml). Keeping the browser/network wait
+// side-effect-free lets callers run it without holding the corral lock.
+func Login(browser string) (Config, error) {
 	if err := checkLoginAllowed(); err != nil {
-		return err
+		return Config{}, err
 	}
 
 	pkce, err := generatePKCE()
 	if err != nil {
-		return fmt.Errorf("generate PKCE: %w", err)
+		return Config{}, fmt.Errorf("generate PKCE: %w", err)
 	}
 	state, err := generateState()
 	if err != nil {
-		return fmt.Errorf("generate state: %w", err)
+		return Config{}, fmt.Errorf("generate state: %w", err)
 	}
 
 	authLink := buildAuthURL(DefaultScopes, state, pkce.Challenge)
@@ -68,7 +71,7 @@ func Login(browser string) error {
 
 	listeners, err := listenLoopback(callbackPort)
 	if err != nil {
-		return fmt.Errorf("start OAuth callback server on port %s (is it in use?): %w", callbackPort, err)
+		return Config{}, fmt.Errorf("start OAuth callback server on port %s (is it in use?): %w", callbackPort, err)
 	}
 
 	for _, ln := range listeners {
@@ -94,18 +97,14 @@ func Login(browser string) error {
 	case cfg = <-resultCh:
 	case err := <-errCh:
 		_ = server.Shutdown(ctx)
-		return err
+		return Config{}, err
 	case <-ctx.Done():
 		_ = server.Shutdown(ctx)
-		return fmt.Errorf("timed out waiting for OAuth authorization — try again")
+		return Config{}, fmt.Errorf("timed out waiting for OAuth authorization — try again")
 	}
 
 	_ = server.Shutdown(ctx)
-
-	if err := Save(cfg); err != nil {
-		return fmt.Errorf("save credentials: %w", err)
-	}
-	return nil
+	return cfg, nil
 }
 
 // listenLoopback binds the OAuth callback port on both the IPv4 and IPv6

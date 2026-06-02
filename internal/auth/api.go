@@ -31,6 +31,18 @@ type accountsPage struct {
 	} `json:"errors"`
 }
 
+// ListAccountsForConfig lists Cloudflare accounts using the token in cfg
+// directly, without reading or refreshing the on-disk session. Used right after
+// Login, when the freshly obtained credentials live only in memory. An env API
+// token still takes precedence (see bearerTokenForAPI).
+func ListAccountsForConfig(cfg Config) ([]Account, error) {
+	token, err := bearerTokenForAPI(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return listAccountsWithToken(token)
+}
+
 // ListAccounts returns Cloudflare accounts for the current OAuth session (refreshing tokens if needed).
 func ListAccounts() ([]Account, error) {
 	cfg, err := RefreshIfNeeded()

@@ -7,15 +7,11 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/georgetaylor/corral/internal/config"
-	"github.com/georgetaylor/corral/internal/fs"
-	"github.com/georgetaylor/corral/internal/paths"
 	"github.com/georgetaylor/corral/internal/ui"
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
 func cmdAdd(browser string, browserProvided bool) {
-	defer acquireLock()()
-
 	cfg, err := config.Read()
 	if err != nil {
 		ui.Fail(err.Error())
@@ -27,17 +23,28 @@ func cmdAdd(browser string, browserProvided bool) {
 		return
 	}
 
-	restore := wrangler.SnapshotWranglerConfig()
-
+	// Login + account selection run unlocked. RunLogin returns the credentials
+	// in memory and writes nothing, so nothing needs restoring on failure.
 	fmt.Println(ui.StyleMuted.Render("Launching Cloudflare login…"))
-	if err := wrangler.RunLogin(browser); err != nil {
+	creds, err := wrangler.RunLogin(browser)
+	if err != nil {
 		ui.Fail("login failed: " + err.Error())
 		os.Exit(1)
 	}
 
-	accountID, err := wrangler.ResolveAccountID()
+	accountID, err := wrangler.ResolveAccountID(creds)
 	if err != nil {
-		_ = restore()
+		ui.Fail(err.Error())
+		os.Exit(1)
+	}
+
+	// Commit: take the exclusive lock only for the writes, re-reading config so
+	// conflict checks run against current state.
+	release := acquireLock()
+	defer release()
+
+	cfg, err = config.Read()
+	if err != nil {
 		ui.Fail(err.Error())
 		os.Exit(1)
 	}
@@ -45,14 +52,12 @@ func cmdAdd(browser string, browserProvided bool) {
 	existing, profileExists := cfg.Profiles[name]
 	if profileExists && existing.AccountID != "" {
 		if accountID == "" {
-			_ = restore()
-			ui.Fail("could not verify the Cloudflare account after login (no accounts returned). Your previous session has been restored.")
+			ui.Fail("could not verify the Cloudflare account after login (no accounts returned).")
 			os.Exit(1)
 		}
 		if accountID != existing.AccountID {
-			_ = restore()
 			ui.Fail(fmt.Sprintf(
-				"re-authentication would change the account for profile %q (stored %s, current login %s). Your previous session has been restored. Use another profile name, or run %s and add again.",
+				"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
 				name, existing.AccountID, accountID, ui.StyleAccent.Render("corral rm "+name),
 			))
 			os.Exit(1)
@@ -63,16 +68,15 @@ func cmdAdd(browser string, browserProvided bool) {
 	// already claimed by a different profile, refuse rather than create a
 	// duplicate that would be indistinguishable in the picker.
 	if owner := config.ProfileForAccount(cfg, accountID, name); owner != "" {
-		_ = restore()
 		ui.Fail(fmt.Sprintf(
-			"account %s is already saved as profile %s. Your previous session has been restored. Switch to it with %s, or remove it first with %s.",
+			"account %s is already saved as profile %s. Switch to it with %s, or remove it first with %s.",
 			accountID, ui.StyleBold.Render(owner),
 			ui.StyleAccent.Render("corral use "+owner), ui.StyleAccent.Render("corral rm "+owner),
 		))
 		os.Exit(1)
 	}
 
-	if err := saveCredentials(name); err != nil {
+	if err := wrangler.InstallCredentials(name, creds); err != nil {
 		ui.Fail(err.Error())
 		os.Exit(1)
 	}
@@ -124,14 +128,4 @@ func promptProfileName(cfg config.Config) (string, bool) {
 	}
 
 	return name, true
-}
-
-func saveCredentials(name string) error {
-	if err := os.MkdirAll(paths.ProfilesDir(), 0700); err != nil {
-		return fmt.Errorf("could not create profiles dir: %w", err)
-	}
-	if err := fs.CopyFile(paths.WranglerConfig(), paths.Profile(name)); err != nil {
-		return fmt.Errorf("could not save credentials: %w", err)
-	}
-	return nil
 }
