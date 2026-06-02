@@ -30,7 +30,7 @@ func inWranglerProject() bool {
 		return false
 	}
 	for {
-		for _, name := range []string{"wrangler.toml", "wrangler.jsonc"} {
+		for _, name := range []string{"wrangler.toml", "wrangler.jsonc", "wrangler.json"} {
 			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 				return true
 			}
