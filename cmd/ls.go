@@ -11,18 +11,21 @@ import (
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdLs() {
-	defer acquireLock()()
+func cmdLs() error {
+	release, err := acquireLock()
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	cfg, err := config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	if len(cfg.Profiles) == 0 {
 		fmt.Println(ui.StyleMuted.Render("No profiles yet — run") + " " + ui.StyleAccent.Render("corral add") + ui.StyleMuted.Render(" to create one."))
-		return
+		return nil
 	}
 
 	result := wrangler.ResolveActive(&cfg, wrangler.VerifyFull)
@@ -45,6 +48,7 @@ func cmdLs() {
 	}
 
 	fmt.Println(sb.String())
+	return nil
 }
 
 func lsTags(name string, meta config.ProfileMeta, active string) []string {

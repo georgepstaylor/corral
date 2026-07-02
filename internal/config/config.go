@@ -42,7 +42,15 @@ type Config struct {
 	Profiles    map[string]ProfileMeta `json:"profiles"`
 }
 
-func Read() (Config, error) {
+// Read loads the config, warning to stderr about any invalid profile names that
+// were dropped. Use ReadQuiet on hot paths (e.g. shell-prompt integration) where
+// that warning would be noise.
+func Read() (Config, error) { return readConfig(true) }
+
+// ReadQuiet is Read without the dropped-profile warning to stderr.
+func ReadQuiet() (Config, error) { return readConfig(false) }
+
+func readConfig(warn bool) (Config, error) {
 	data, err := os.ReadFile(paths.ConfigFile())
 	if os.IsNotExist(err) {
 		return Config{Profiles: map[string]ProfileMeta{}}, nil
@@ -57,7 +65,11 @@ func Read() (Config, error) {
 	if cfg.Profiles == nil {
 		cfg.Profiles = map[string]ProfileMeta{}
 	}
-	cfg = sanitizeProfiles(cfg)
+	cfg, dropped := sanitizeProfiles(cfg)
+	if warn && len(dropped) > 0 {
+		slices.Sort(dropped)
+		fmt.Fprintf(os.Stderr, "corral: ignoring invalid profile names in config: %s\n", strings.Join(dropped, ", "))
+	}
 	cfg = sanitizeActive(cfg)
 	return cfg, nil
 }
@@ -75,8 +87,9 @@ func sanitizeActive(cfg Config) Config {
 }
 
 // sanitizeProfiles removes any profile whose name does not pass ValidateProfileName,
-// printing a warning to stderr for each one dropped.
-func sanitizeProfiles(cfg Config) Config {
+// returning the cleaned config and the quoted names that were dropped (so callers
+// can decide whether to surface a warning).
+func sanitizeProfiles(cfg Config) (Config, []string) {
 	var bad []string
 	for name := range cfg.Profiles {
 		if err := ValidateProfileName(name); err != nil {
@@ -84,11 +97,7 @@ func sanitizeProfiles(cfg Config) Config {
 			delete(cfg.Profiles, name)
 		}
 	}
-	if len(bad) > 0 {
-		slices.Sort(bad)
-		fmt.Fprintf(os.Stderr, "corral: ignoring invalid profile names in config: %s\n", strings.Join(bad, ", "))
-	}
-	return cfg
+	return cfg, bad
 }
 
 // Write persists cfg to disk atomically by writing to a temp file in the

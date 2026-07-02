@@ -138,7 +138,9 @@ func matchProfileByCredentials(cfg config.Config) string {
 		return ""
 	}
 	current = bytes.TrimSpace(current)
-	for name := range cfg.Profiles {
+	// Iterate in sorted order so detection is deterministic when two profiles
+	// happen to share identical credentials (e.g. two accounts under one login).
+	for _, name := range config.SortedNames(cfg) {
 		stored, err := os.ReadFile(paths.Profile(name))
 		if err != nil {
 			continue

@@ -83,7 +83,10 @@ func TestSanitizeProfiles(t *testing.T) {
 			"a/b":     {AccountID: "bad2"},
 		},
 	}
-	out := sanitizeProfiles(cfg)
+	out, dropped := sanitizeProfiles(cfg)
+	if len(dropped) != 2 {
+		t.Errorf("sanitizeProfiles dropped = %v; want 2 names", dropped)
+	}
 	if _, ok := out.Profiles["good"]; !ok {
 		t.Error("sanitizeProfiles dropped valid profile \"good\"")
 	}

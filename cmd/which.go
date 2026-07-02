@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/georgetaylor/corral/internal/config"
@@ -11,13 +10,16 @@ import (
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdWhich() {
-	defer acquireLock()()
+func cmdWhich() error {
+	release, err := acquireLock()
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	cfg, err := config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	result := wrangler.ResolveActive(&cfg, wrangler.VerifyFull)
@@ -27,11 +29,11 @@ func cmdWhich() {
 
 	if result.Drifted {
 		fmt.Println(ui.StyleMuted.Render("Session has drifted from the last active profile (likely a direct `wrangler login`). Run `corral use <name>` to re-sync."))
-		return
+		return nil
 	}
 	if result.Name == "" {
 		fmt.Println(ui.StyleMuted.Render("No active profile — run `corral use` to switch to one."))
-		return
+		return nil
 	}
 
 	active := result.Name
@@ -45,4 +47,5 @@ func cmdWhich() {
 	lines = append(lines, ui.StyleMuted.Render("creds    ")+ui.StyleMuted.Render(paths.Profile(active)))
 
 	fmt.Println("\n" + ui.StyleBox.Render(strings.Join(lines, "\n")) + "\n")
+	return nil
 }

@@ -23,8 +23,7 @@ type useCmd struct {
 }
 
 func (c *useCmd) Run() error {
-	cmdUse(c.Browser, c.Query, c.Reauth)
-	return nil
+	return cmdUse(c.Browser, c.Query, c.Reauth)
 }
 
 type addCmd struct {
@@ -32,23 +31,22 @@ type addCmd struct {
 }
 
 func (c *addCmd) Run(ctx *kong.Context) error {
-	cmdAdd(c.Browser, browserProvided(ctx))
-	return nil
+	return cmdAdd(c.Browser, browserProvided(ctx))
 }
 
 type lsCmd struct{}
 
-func (c *lsCmd) Run() error { cmdLs(); return nil }
+func (c *lsCmd) Run() error { return cmdLs() }
 
 type rmCmd struct {
 	Name string `arg:"" help:"Profile to remove."`
 }
 
-func (c *rmCmd) Run() error { cmdRm(c.Name); return nil }
+func (c *rmCmd) Run() error { return cmdRm(c.Name) }
 
 type whichCmd struct{}
 
-func (c *whichCmd) Run() error { cmdWhich(); return nil }
+func (c *whichCmd) Run() error { return cmdWhich() }
 
 type promptCmd struct{}
 

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -11,26 +12,22 @@ import (
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdRm(name string) {
+func cmdRm(name string) error {
 	if name == "" {
-		ui.Fail("usage: corral rm <name>")
-		os.Exit(1)
+		return errors.New("usage: corral rm <name>")
 	}
 
 	if err := config.ValidateProfileName(name); err != nil {
-		ui.Fail("invalid profile name: " + err.Error())
-		os.Exit(1)
+		return errors.New("invalid profile name: " + err.Error())
 	}
 
 	cfg, err := config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	if _, exists := cfg.Profiles[name]; !exists {
-		ui.Fail(fmt.Sprintf("no profile named %q", name))
-		os.Exit(1)
+		return fmt.Errorf("no profile named %q", name)
 	}
 
 	title := fmt.Sprintf("Remove profile %q?", name)
@@ -44,28 +41,28 @@ func cmdRm(name string) {
 			Title(title).
 			Value(&confirmed),
 	)).Run(); err != nil {
-		ui.Fail("could not show confirmation: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not show confirmation: " + err.Error())
 	}
 
 	if !confirmed {
-		return
+		return nil
 	}
 
 	// Commit: take the exclusive lock only for the writes, re-reading config so
 	// the active-profile decision reflects current state.
-	release := acquireLock()
+	release, err := acquireLock()
+	if err != nil {
+		return err
+	}
 	defer release()
 
 	cfg, err = config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	if err := os.Remove(paths.Profile(name)); err != nil && !os.IsNotExist(err) {
-		ui.Fail("could not remove credentials file: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not remove credentials file: " + err.Error())
 	}
 	delete(cfg.Profiles, name)
 	if cfg.Active == name {
@@ -76,9 +73,9 @@ func cmdRm(name string) {
 	}
 
 	if err := config.Write(cfg); err != nil {
-		ui.Fail("could not save config: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not save config: " + err.Error())
 	}
 
 	ui.Success("Removed " + ui.StyleBold.Render(name))
+	return nil
 }

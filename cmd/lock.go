@@ -2,21 +2,18 @@ package cmd
 
 import (
 	"errors"
-	"os"
+	"fmt"
 
 	"github.com/georgetaylor/corral/internal/lock"
-	"github.com/georgetaylor/corral/internal/ui"
 )
 
-func acquireLock() func() {
+func acquireLock() (func(), error) {
 	release, err := lock.Acquire()
 	if err != nil {
 		if errors.Is(err, lock.ErrBusy) {
-			ui.Fail("another corral instance is running — try again in a moment")
-		} else {
-			ui.Fail("could not acquire lock: " + err.Error())
+			return nil, errors.New("another corral instance is running — try again in a moment")
 		}
-		os.Exit(1)
+		return nil, fmt.Errorf("could not acquire lock: %w", err)
 	}
-	return release
+	return release, nil
 }

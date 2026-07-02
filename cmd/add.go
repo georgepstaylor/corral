@@ -1,8 +1,8 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/charmbracelet/huh"
@@ -11,16 +11,15 @@ import (
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdAdd(browser string, browserProvided bool) {
+func cmdAdd(browser string, browserProvided bool) error {
 	cfg, err := config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	name, ok := promptProfileName(cfg)
 	if !ok {
-		return
+		return nil
 	}
 
 	// Login + account selection run unlocked. RunLogin returns the credentials
@@ -28,57 +27,54 @@ func cmdAdd(browser string, browserProvided bool) {
 	fmt.Println(ui.StyleMuted.Render("Launching Cloudflare login…"))
 	creds, err := wrangler.RunLogin(browser)
 	if err != nil {
-		ui.Fail("login failed: " + err.Error())
-		os.Exit(1)
+		return errors.New("login failed: " + err.Error())
 	}
 
 	accountID, err := wrangler.ResolveAccountID(creds)
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
+	}
+	// A profile must map to an account; ResolveAccountID returns "" only when the
+	// session genuinely lists zero accounts (cancellation/network errors surface
+	// above). Reject rather than save an unbindable profile.
+	if accountID == "" {
+		return errors.New("this Cloudflare login has no accounts; a profile must map to an account, so nothing was saved")
 	}
 
 	// Commit: take the exclusive lock only for the writes, re-reading config so
 	// conflict checks run against current state.
-	release := acquireLock()
+	release, err := acquireLock()
+	if err != nil {
+		return err
+	}
 	defer release()
 
 	cfg, err = config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	existing, profileExists := cfg.Profiles[name]
-	if profileExists && existing.AccountID != "" {
-		if accountID == "" {
-			ui.Fail("could not verify the Cloudflare account after login (no accounts returned).")
-			os.Exit(1)
-		}
-		if accountID != existing.AccountID {
-			ui.Fail(fmt.Sprintf(
-				"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
-				name, existing.AccountID, accountID, ui.StyleAccent.Render("corral rm "+name),
-			))
-			os.Exit(1)
-		}
+	if profileExists && existing.AccountID != "" && accountID != existing.AccountID {
+		return fmt.Errorf(
+			"re-authentication would change the account for profile %q (stored %s, current login %s). Use another profile name, or run %s and add again.",
+			name, existing.AccountID, accountID, ui.StyleAccent.Render("corral rm "+name),
+		)
 	}
 
 	// One account maps to one profile. If this login resolves to an account
 	// already claimed by a different profile, refuse rather than create a
 	// duplicate that would be indistinguishable in the picker.
 	if owner := config.ProfileForAccount(cfg, accountID, name); owner != "" {
-		ui.Fail(fmt.Sprintf(
+		return fmt.Errorf(
 			"account %s is already saved as profile %s. Switch to it with %s, or remove it first with %s.",
 			accountID, ui.StyleBold.Render(owner),
 			ui.StyleAccent.Render("corral use "+owner), ui.StyleAccent.Render("corral rm "+owner),
-		))
-		os.Exit(1)
+		)
 	}
 
 	if err := wrangler.InstallCredentials(name, creds); err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	meta := config.ProfileMeta{}
@@ -92,15 +88,14 @@ func cmdAdd(browser string, browserProvided bool) {
 	cfg.Profiles[name] = meta
 
 	if err := wrangler.SetActiveSession(&cfg, name); err != nil {
-		ui.Fail("could not record active profile: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not record active profile: " + err.Error())
 	}
 	if err := config.Write(cfg); err != nil {
-		ui.Fail("could not save config: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not save config: " + err.Error())
 	}
 
 	ui.Success("Profile " + ui.StyleBold.Render(name) + " saved")
+	return nil
 }
 
 func promptProfileName(cfg config.Config) (string, bool) {

@@ -9,11 +9,16 @@ import (
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
+// cmdPrompt is the shell-prompt integration: it must exit silently (no ✗ output)
+// with status 1 when there's nothing to show, so it deliberately calls os.Exit
+// rather than returning an error the way the other commands do. It takes no lock
+// and defers no cleanup, so os.Exit bypasses nothing. It uses config.ReadQuiet to
+// avoid emitting sanitize warnings on every shell render.
 func cmdPrompt() {
 	if !inWranglerProject() {
 		os.Exit(1)
 	}
-	cfg, err := config.Read()
+	cfg, err := config.ReadQuiet()
 	if err != nil {
 		os.Exit(1)
 	}

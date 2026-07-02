@@ -1,24 +1,23 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
-	"os"
 
 	"github.com/georgetaylor/corral/internal/config"
 	"github.com/georgetaylor/corral/internal/ui"
 	"github.com/georgetaylor/corral/internal/wrangler"
 )
 
-func cmdUse(browser, query string, reauth bool) {
+func cmdUse(browser, query string, reauth bool) error {
 	cfg, err := config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	if len(cfg.Profiles) == 0 {
 		fmt.Println(ui.StyleMuted.Render("No profiles yet — run") + " " + ui.StyleAccent.Render("corral add") + ui.StyleMuted.Render(" to create one."))
-		return
+		return nil
 	}
 
 	// Picker highlight only. This runs unlocked, so we don't persist any
@@ -28,7 +27,7 @@ func cmdUse(browser, query string, reauth bool) {
 
 	chosen, quit := ui.RunPicker(cfg, active, query)
 	if quit || chosen == "" {
-		return
+		return nil
 	}
 
 	meta := cfg.Profiles[chosen]
@@ -39,38 +38,36 @@ func cmdUse(browser, query string, reauth bool) {
 	// OAuth and session validation happen here, without the lock held.
 	creds, updatedMeta, err := wrangler.PrepareSwitch(chosen, meta, reauth)
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	// Commit: take the exclusive lock only for the writes, re-reading the
 	// authoritative config in case it changed while we were prompting.
-	release := acquireLock()
+	release, err := acquireLock()
+	if err != nil {
+		return err
+	}
 	defer release()
 
 	cfg, err = config.Read()
 	if err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 	if _, ok := cfg.Profiles[chosen]; !ok {
-		ui.Fail(fmt.Sprintf("profile %q was removed while switching", chosen))
-		os.Exit(1)
+		return fmt.Errorf("profile %q was removed while switching", chosen)
 	}
 
 	if err := wrangler.InstallCredentials(chosen, creds); err != nil {
-		ui.Fail(err.Error())
-		os.Exit(1)
+		return err
 	}
 	cfg.Profiles[chosen] = updatedMeta
 	if err := wrangler.SetActiveSession(&cfg, chosen); err != nil {
-		ui.Fail("could not record active profile: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not record active profile: " + err.Error())
 	}
 	if err := config.Write(cfg); err != nil {
-		ui.Fail("could not save config: " + err.Error())
-		os.Exit(1)
+		return errors.New("could not save config: " + err.Error())
 	}
 
 	ui.Success("Switched to " + ui.StyleBold.Render(chosen))
+	return nil
 }
