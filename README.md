@@ -6,6 +6,10 @@ Wrangler profile switcher - manage multiple Cloudflare accounts and switch betwe
 
 If you work across more than one Cloudflare account, Wrangler only keeps one active session at a time. **corral** stores each account as a named profile and swaps the active Wrangler credentials when you switch.
 
+## July 2026 Update
+As of 2nd July 2026, cloudflare wrangler natively supports profiles:
+https://developers.cloudflare.com/changelog/post/2026-07-02-wrangler-auth-profiles/
+
 ## Install
 
 Requires Go 1.24+.
